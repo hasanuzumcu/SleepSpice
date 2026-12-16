@@ -76,6 +76,8 @@ func _on_text_submitted(_submitted: String) -> void:
 
 
 func _confirm_start() -> void:
+	AudioManager.play_btn_click()
+	AudioManager.haptic_light()
 	var raw_name := ""
 	if name_input != null:
 		raw_name = name_input.text.strip_edges()

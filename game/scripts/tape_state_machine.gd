@@ -25,6 +25,7 @@ const FREQ_STEP_DELTA := 0.75
 const ACTION_SETTLE_SEC := 0.22
 const PLAY_STEP_SEC := 0.44
 const HEAT_BAR_RECT := Rect2i(6, 85, 258, 11)
+const OVERHEAT_WARN_SEC := 10
 
 @onready var freq_button: Button = $UpperDeck/FreqButton
 @onready var rewind_button: Button = $UpperDeck/RewindButton
@@ -58,9 +59,14 @@ var _overheat_active: bool = false
 var _is_burned: bool = false
 var _heat_blink_accum: float = 0.0
 var _state_tween: Tween = null
+var _shake_tween: Tween = null
+var _osc_base_pos: Vector2 = Vector2(150, 4)
+var _deck_base_pos: Vector2 = Vector2(0, 240)
 
 
 func _ready() -> void:
+	_osc_base_pos = Vector2(roundi(oscilloscope.position.x), roundi(oscilloscope.position.y))
+	_deck_base_pos = Vector2(roundi(position.x), roundi(position.y))
 	_setup_patch_selector()
 	_apply_localized_button_captions()
 	freq_button.pressed.connect(_on_freq_pressed)
@@ -101,6 +107,7 @@ func set_deck_paused(paused: bool) -> void:
 
 func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat: bool = false) -> void:
 	_kill_state_tween()
+	_kill_shake_tween()
 	_hide_patch_selector()
 	current_state = State.LOADING_CASE
 	case_data = data.duplicate(true)
@@ -153,8 +160,15 @@ func _process(delta: float) -> void:
 	if current_state != State.SCRUBBING and current_state != State.APPLYING_ACTION:
 		return
 
+	var prev_rem := ceili(_overheat_limit - _heat_elapsed)
 	_heat_elapsed = minf(_overheat_limit, _heat_elapsed + delta)
+	var new_rem := ceili(_overheat_limit - _heat_elapsed)
 	_heat_blink_accum += delta
+
+	if new_rem < prev_rem and new_rem >= 1 and new_rem <= OVERHEAT_WARN_SEC:
+		var urgency_pitch := 1.0 + float(OVERHEAT_WARN_SEC - new_rem) * 0.018
+		AudioManager.play_overheat_beep(urgency_pitch)
+
 	queue_redraw()
 
 	if _heat_elapsed >= _overheat_limit:
@@ -168,6 +182,10 @@ func _trigger_overheat_burn() -> void:
 	_hide_patch_selector()
 	_transition_to(State.RESULT)
 
+	AudioManager.play_result_tone(false)
+	AudioManager.haptic_error()
+	_trigger_panel_shake(2, 0.056, true)
+
 	cassette_bay.call("set_burned", true)
 	oscilloscope.call("set_burned", true)
 	oscilloscope.call("trigger_flash", "DENY")
@@ -180,6 +198,47 @@ func _trigger_overheat_burn() -> void:
 	outcome["result_id"] = "OVERHEAT"
 	outcome["applied_patch_id"] = ""
 	case_evaluated.emit(outcome)
+
+
+func _is_frame_unresolved_glitch(frame: Dictionary) -> bool:
+	var interv := String(frame.get("intervention", "NONE"))
+	if interv != "NONE":
+		return false
+	var is_anom := bool(frame.get("is_anomaly", false))
+	var false_anom := bool(frame.get("false_anomaly", false))
+	return is_anom or (false_anom and not _is_freq_tuned())
+
+
+func _trigger_panel_shake(amp_px: int = 1, duration_sec: float = 0.048, include_deck: bool = false) -> void:
+	_kill_shake_tween()
+	var offsets: Array[Vector2i] = [
+		Vector2i(-amp_px, 1),
+		Vector2i(amp_px, -1),
+		Vector2i(-1, 0),
+		Vector2i(1, 0)
+	]
+	var step_sec := clampf(duration_sec, 0.040, 0.060) / float(offsets.size())
+	_shake_tween = create_tween()
+	for ofs in offsets:
+		var delta_vec := Vector2(ofs.x, ofs.y)
+		_shake_tween.tween_callback(func() -> void:
+			oscilloscope.position = _osc_base_pos + delta_vec
+			if include_deck:
+				position = _deck_base_pos + delta_vec
+		)
+		_shake_tween.tween_interval(step_sec)
+	_shake_tween.tween_callback(_reset_shake_positions)
+
+
+func _reset_shake_positions() -> void:
+	oscilloscope.position = _osc_base_pos
+	position = _deck_base_pos
+
+
+func _kill_shake_tween() -> void:
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+	_reset_shake_positions()
 
 
 func _refund_uncommitted_patches() -> void:
@@ -241,12 +300,20 @@ func _update_freq_button_caption() -> void:
 func _on_freq_pressed() -> void:
 	if deck_paused or current_state != State.SCRUBBING:
 		return
+	AudioManager.play_btn_click()
 	_hide_patch_selector()
 	freq_step = (freq_step + 1) % 3
 	_update_freq_button_caption()
 	tape_strip.call("set_freq_tuned", _is_freq_tuned())
 	cassette_bay.call("advance_reels", 1)
 	_sync_oscilloscope_and_time()
+
+	if not runtime_frames.is_empty() and _is_frame_unresolved_glitch(runtime_frames[selected_frame_idx]):
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_anomaly()
+		_trigger_panel_shake(1, 0.048, false)
+	else:
+		AudioManager.haptic_light()
 
 	var full_step := tr(FREQ_STEP_FULL_KEYS[freq_step])
 	if _is_freq_tuned():
@@ -258,6 +325,8 @@ func _on_freq_pressed() -> void:
 func _on_rewind_pressed() -> void:
 	if deck_paused or current_state != State.SCRUBBING or case_data.is_empty():
 		return
+	AudioManager.play_btn_click()
+	AudioManager.haptic_light()
 	_refund_uncommitted_patches()
 	load_case(case_data, true, _overheat_limit > 0.0)
 	var reset_info := {
@@ -272,6 +341,15 @@ func _on_rewind_pressed() -> void:
 func _on_strip_frame_selected(index: int) -> void:
 	_hide_patch_selector()
 	selected_frame_idx = clampi(index, 0, max(0, runtime_frames.size() - 1))
+	AudioManager.play_tape_tick()
+
+	if not runtime_frames.is_empty() and _is_frame_unresolved_glitch(runtime_frames[selected_frame_idx]):
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_anomaly()
+		_trigger_panel_shake(1, 0.048, false)
+	else:
+		AudioManager.haptic_light()
+
 	_refresh_all_views()
 
 
@@ -288,13 +366,19 @@ func _hide_patch_selector() -> void:
 func _on_patch_button_pressed() -> void:
 	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
 		return
+	AudioManager.play_btn_click()
 	if patch_selector.visible:
+		AudioManager.haptic_light()
 		_hide_patch_selector()
 		return
 	if GameState.get_total_patch_stock() <= 0:
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
 		return
+	AudioManager.haptic_light()
 	patch_selector.call("refresh_stock")
 	patch_selector.visible = true
 
@@ -309,9 +393,20 @@ func _on_patch_symbol_selected(patch_id: String) -> void:
 		frame["patch_id"] = ""
 
 	if not GameState.consume_patch(patch_id):
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
 		return
+
+	var is_real_anom := bool(frame.get("is_anomaly", false))
+	if not is_real_anom:
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
+	else:
+		AudioManager.haptic_light()
 
 	_transition_to(State.APPLYING_ACTION)
 	frame["intervention"] = "PATCH"
@@ -330,6 +425,7 @@ func _on_patch_symbol_selected(patch_id: String) -> void:
 func _on_action_requested(action_id: String) -> void:
 	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
 		return
+	AudioManager.play_btn_click()
 	_hide_patch_selector()
 
 	var frame := runtime_frames[selected_frame_idx]
@@ -339,14 +435,21 @@ func _on_action_requested(action_id: String) -> void:
 		var is_anom := bool(frame.get("is_anomaly", false))
 		var false_anom := bool(frame.get("false_anomaly", false))
 		if not _is_freq_tuned() and (is_anom or false_anom):
+			AudioManager.play_anomaly_buzz()
+			AudioManager.haptic_error()
+			_trigger_panel_shake(2, 0.056, true)
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_TUNE_FIRST", Color("#E09F3E"))
 			return
 		if not is_anom:
+			AudioManager.play_anomaly_buzz()
+			AudioManager.haptic_error()
+			_trigger_panel_shake(2, 0.056, true)
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_NO_ANOMALY_COPY", Color("#FF3B4E"))
 			return
 
+		AudioManager.haptic_light()
 		_transition_to(State.APPLYING_ACTION)
 		var newly_added := GameState.archive_anomaly_signal(cid, frame)
 		frame["archived"] = true
@@ -361,11 +464,18 @@ func _on_action_requested(action_id: String) -> void:
 		_return_to_scrubbing_after_delay()
 		return
 
-	# CUT intervention (refund any uncommitted patch on this frame first)
+	# CUT intervention
 	var prev_patch := String(frame.get("patch_id", ""))
 	if not prev_patch.is_empty():
 		GameState.refund_patch(prev_patch)
 		frame["patch_id"] = ""
+
+	if not bool(frame.get("is_anomaly", false)):
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
+	else:
+		AudioManager.haptic_light()
 
 	_transition_to(State.APPLYING_ACTION)
 	frame["intervention"] = "CUT"
@@ -391,6 +501,8 @@ func _return_to_scrubbing_after_delay() -> void:
 func _on_play_pressed() -> void:
 	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
 		return
+	AudioManager.play_btn_click()
+	AudioManager.haptic_light()
 	_hide_patch_selector()
 	_overheat_active = false
 	queue_redraw()
@@ -406,6 +518,10 @@ func _on_play_pressed() -> void:
 			selected_frame_idx = idx
 			tape_strip.call("select_frame_animated", idx, 0.16)
 			cassette_bay.call("advance_reels", 1)
+			AudioManager.play_tape_tick()
+			if idx < runtime_frames.size() and _is_frame_unresolved_glitch(runtime_frames[idx]):
+				AudioManager.play_anomaly_buzz()
+				_trigger_panel_shake(1, 0.048, false)
 			_sync_oscilloscope_and_time()
 		)
 		_state_tween.tween_interval(PLAY_STEP_SEC)
@@ -416,6 +532,16 @@ func _on_play_pressed() -> void:
 func _finish_playback_and_evaluate() -> void:
 	_transition_to(State.RESULT)
 	var outcome := _evaluate_case_outcome()
+	var res_id := String(outcome.get("result_id", "UNTOUCHED"))
+	var is_fail := (res_id == "WRONG_FRAME" or res_id == "UNTOUCHED" or res_id == "OVERHEAT")
+
+	AudioManager.play_result_tone(not is_fail)
+	if is_fail:
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
+	else:
+		AudioManager.haptic_light()
+
 	var status_key := String(outcome.get("status_key", "STATUS_DONE_FAIL"))
 	var status_col := Color(String(outcome.get("status_color", "#FF3B4E")))
 	_set_status_text(status_key, status_col)
@@ -557,7 +683,7 @@ func _draw_overheat_bar() -> void:
 
 	var ratio := clampf(_heat_elapsed / _overheat_limit, 0.0, 1.0)
 	var remaining := maxi(0, ceili(_overheat_limit - _heat_elapsed))
-	var urgent := (remaining <= 8 and _overheat_active)
+	var urgent := (remaining <= OVERHEAT_WARN_SEC and _overheat_active)
 	var blink_on := (fmod(_heat_blink_accum, 0.4) < 0.2)
 
 	var border_col := Color("#475263")

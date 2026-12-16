@@ -34,10 +34,10 @@ const AURA_PALETTES := {
 }
 
 const DEBUG_BUTTON_DEFS := [
-	{"aura": "midnight_blue", "label_key": "DBG_AURA_MB", "pos": Vector2(210, 2)},
-	{"aura": "violet_haze", "label_key": "DBG_AURA_VH", "pos": Vector2(240, 2)},
-	{"aura": "crimson_alert", "label_key": "DBG_AURA_CA", "pos": Vector2(210, 32)},
-	{"aura": "amber_fog", "label_key": "DBG_AURA_AF", "pos": Vector2(240, 32)}
+	{"aura": "midnight_blue", "label_key": "DBG_AURA_MB", "pos": Vector2(210, 14)},
+	{"aura": "violet_haze", "label_key": "DBG_AURA_VH", "pos": Vector2(240, 14)},
+	{"aura": "crimson_alert", "label_key": "DBG_AURA_CA", "pos": Vector2(210, 44)},
+	{"aura": "amber_fog", "label_key": "DBG_AURA_AF", "pos": Vector2(240, 44)}
 ]
 
 @onready var top_left_label: Label = $TopBar/TopLeftLabel
@@ -103,6 +103,8 @@ func _build_debug_aura_buttons() -> void:
 		btn.add_child(swatch)
 
 		btn.pressed.connect(func() -> void:
+			AudioManager.play_btn_click()
+			AudioManager.haptic_light()
 			transition_to_aura(aura_id, AURA_TRANSITION_SEC)
 			aura_debug_requested.emit(aura_id)
 		)

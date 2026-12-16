@@ -132,7 +132,6 @@ func _move_pointer(pos_x: float) -> void:
 	if nearest != selected_index:
 		var dir := 1 if nearest > selected_index else -1
 		selected_index = nearest
-		Input.vibrate_handheld(12)
 		strip_scrubbed.emit(dir)
 		frame_selected.emit(selected_index)
 	queue_redraw()

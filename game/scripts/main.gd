@@ -2,6 +2,7 @@ extends Control
 
 const ShiftLogOverlayScript := preload("res://scripts/shift_log_overlay.gd")
 const MorningNotesOverlayScript := preload("res://scripts/morning_notes_overlay.gd")
+const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
 
 const NIGHT_CASE_PATHS: Array[String] = [
 	"res://data/cases/test_case_01.json",
@@ -19,6 +20,7 @@ const OUTCOME_READ_DELAY_SEC := 2.6
 
 var shift_log_overlay: Control = null
 var morning_notes_overlay: Control = null
+var mute_toggle_button: Button = null
 
 var active_case: Dictionary = {}
 var current_case_idx: int = 0
@@ -56,6 +58,12 @@ func _setup_overlays() -> void:
 	morning_notes_overlay.visible = false
 	morning_notes_overlay.connect("retry_night_requested", _on_retry_night_requested)
 	safe_frame.add_child(morning_notes_overlay)
+
+	mute_toggle_button = MuteToggleButtonScript.new()
+	mute_toggle_button.position = Vector2(BASE_WIDTH - 28, 0)
+	mute_toggle_button.size = Vector2(28, 28)
+	mute_toggle_button.z_index = 25
+	safe_frame.add_child(mute_toggle_button)
 
 
 func _on_shift_started() -> void:

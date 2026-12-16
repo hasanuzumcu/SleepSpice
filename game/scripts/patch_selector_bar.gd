@@ -31,6 +31,8 @@ func _build_ui() -> void:
 	close_button.focus_mode = Control.FOCUS_NONE
 	close_button.text = tr("PATCH_BTN_CLOSE")
 	close_button.pressed.connect(func() -> void:
+		AudioManager.play_btn_click()
+		AudioManager.haptic_light()
 		visible = false
 		selector_closed.emit()
 	)
@@ -47,6 +49,7 @@ func _build_ui() -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func() -> void:
 			if GameState.get_patch_stock(pid) > 0:
+				AudioManager.play_btn_click()
 				visible = false
 				patch_selected.emit(pid)
 		)

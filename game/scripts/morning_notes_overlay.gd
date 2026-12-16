@@ -93,6 +93,8 @@ func _build_ui() -> void:
 	retry_button.focus_mode = Control.FOCUS_NONE
 	retry_button.text = tr("MORNING_RETRY_BTN")
 	retry_button.pressed.connect(func() -> void:
+		AudioManager.play_btn_click()
+		AudioManager.haptic_light()
 		visible = false
 		retry_night_requested.emit()
 	)
