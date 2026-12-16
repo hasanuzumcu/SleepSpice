@@ -18,3 +18,9 @@
 - Ana Hikâye: 5 Gece, toplam 12 ziyaretçi + oyuncunun kendi adını verdiği görevlinin siyah kasetinin finali (3 son).
 - Ek Mod: Sonsuz Gece Vardiyası (prosedürel kaset arızaları).
 - Gelir Modeli: Ücretsiz + isteğe bağlı ödüllü reklam (ekstra yama, +15sn süre, kaseti başa sarma). *Not: Reklam SDK'sı sadece son fazda eklenecek.*
+
+## İleriki Fazlar İçin Kilitlenen Vizyon Notları
+- Sınırsız sayıda tak-çıkar analog tamir mini-oyunu (oyun içinde oyun yapısı).
+- Üst sahnedeki sabit diyalog kutusu ileride kaldırılacak; müşteri tezgâha yakın ve büyük görünecek, konuşmalar konuşma balonlarıyla yapılacak ve oyuncuya cevap seçenekleri sunulacak.
+- Müşterilerin dükkâna geliş/gidiş animasyonları ve tamir sonucuna göre (mutlu, üzgün, öfkeli, korkulu) yüz ifadeleri olacak.
+- Diyaloglar doğal, insansı ve yer yer gece vardiyasına uygun kuru mizah içerecek.
