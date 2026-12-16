@@ -1,0 +1,298 @@
+[gd_scene format=3 uid="uid://bdrlq0jiaw36t"]
+
+[ext_resource type="Script" uid="uid://dy7c40t3hu680" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://s7hqaycfkj86" path="res://scripts/upper_scene_view.gd" id="2_upper"]
+[ext_resource type="Shader" uid="uid://85cgjoqjq1re" path="res://shaders/aura_palette_swap.gdshader" id="3_shader"]
+[ext_resource type="Script" uid="uid://ci2wg2fjh0ymx" path="res://scripts/shop_actor_overlay.gd" id="4_actor"]
+[ext_resource type="Script" uid="uid://coko40uoyml2r" path="res://scripts/dialogue_box_panel.gd" id="5_dlgbox"]
+[ext_resource type="Script" uid="uid://b1hqppdkf4dq4" path="res://scripts/portrait_box_view.gd" id="6_portrait"]
+[ext_resource type="Script" uid="uid://7j5tq32hevw0" path="res://scripts/tape_state_machine.gd" id="7_deck"]
+[ext_resource type="Script" uid="uid://ckyk5t68rfovs" path="res://scripts/cassette_bay_view.gd" id="8_cassette"]
+[ext_resource type="Script" uid="uid://caskskoiyfsmg" path="res://scripts/oscilloscope_view.gd" id="9_osc"]
+[ext_resource type="Script" uid="uid://cts6mum8sb55b" path="res://scripts/tape_strip_view.gd" id="10_strip"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_aura"]
+shader = ExtResource("3_shader")
+shader_parameter/col_dark = Color(0.0431, 0.0627, 0.1255, 1)
+shader_parameter/col_mid = Color(0.1059, 0.1569, 0.2706, 1)
+shader_parameter/col_light = Color(0.2431, 0.3608, 0.4627, 1)
+shader_parameter/col_glow = Color(0.8784, 0.6235, 0.2431, 1)
+shader_parameter/target_dark = Color(0.0431, 0.0627, 0.1255, 1)
+shader_parameter/target_mid = Color(0.1059, 0.1569, 0.2706, 1)
+shader_parameter/target_light = Color(0.2431, 0.3608, 0.4627, 1)
+shader_parameter/target_glow = Color(0.8784, 0.6235, 0.2431, 1)
+shader_parameter/transition_progress = 1.0
+
+[node name="Main" type="Control" unique_id=629286908]
+texture_filter = 1
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="ExpandLetterboxBg" type="ColorRect" parent="." unique_id=2105719764]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0431373, 0.0627451, 0.12549, 1)
+
+[node name="SafeFrame" type="Control" parent="." unique_id=533609292]
+custom_minimum_size = Vector2(270, 480)
+clip_contents = true
+anchors_preset = 0
+offset_right = 270.0
+offset_bottom = 480.0
+
+[node name="UpperScene" type="Control" parent="SafeFrame" unique_id=1440213623]
+anchors_preset = 0
+offset_right = 270.0
+offset_bottom = 240.0
+script = ExtResource("2_upper")
+
+[node name="TopBar" type="ColorRect" parent="SafeFrame/UpperScene" unique_id=471485439]
+layout_mode = 0
+offset_right = 270.0
+offset_bottom = 18.0
+color = Color(0.0431373, 0.0627451, 0.12549, 1)
+
+[node name="TopBarDivider" type="ColorRect" parent="SafeFrame/UpperScene/TopBar" unique_id=1209888753]
+layout_mode = 0
+offset_top = 17.0
+offset_right = 270.0
+offset_bottom = 18.0
+color = Color(0.164706, 0.192157, 0.239216, 1)
+
+[node name="TopLeftLabel" type="Label" parent="SafeFrame/UpperScene/TopBar" unique_id=1986660713]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 4.0
+offset_right = 148.0
+offset_bottom = 16.0
+
+[node name="TopRightLabel" type="Label" parent="SafeFrame/UpperScene/TopBar" unique_id=200086398]
+layout_mode = 0
+offset_left = 148.0
+offset_top = 4.0
+offset_right = 264.0
+offset_bottom = 16.0
+horizontal_alignment = 2
+
+[node name="ShopArea" type="Control" parent="SafeFrame/UpperScene" unique_id=1351405709]
+clip_contents = true
+anchors_preset = 0
+offset_top = 18.0
+offset_right = 270.0
+offset_bottom = 174.0
+
+[node name="AuraBackdrop" type="TextureRect" parent="SafeFrame/UpperScene/ShopArea" unique_id=448615352]
+texture_filter = 1
+material = SubResource("ShaderMaterial_aura")
+layout_mode = 0
+offset_right = 270.0
+offset_bottom = 156.0
+stretch_mode = 2
+
+[node name="ShopActorOverlay" type="Control" parent="SafeFrame/UpperScene/ShopArea" unique_id=141778464]
+anchors_preset = 0
+offset_right = 270.0
+offset_bottom = 156.0
+mouse_filter = 2
+script = ExtResource("4_actor")
+
+[node name="AuraDebugLayer" type="Control" parent="SafeFrame/UpperScene/ShopArea" unique_id=686553020]
+anchors_preset = 0
+offset_right = 270.0
+offset_bottom = 156.0
+mouse_filter = 2
+
+[node name="DialogueBox" type="Control" parent="SafeFrame/UpperScene" unique_id=304336065]
+anchors_preset = 0
+offset_left = 4.0
+offset_top = 172.0
+offset_right = 266.0
+offset_bottom = 239.0
+script = ExtResource("5_dlgbox")
+
+[node name="PortraitBoxView" type="Control" parent="SafeFrame/UpperScene/DialogueBox" unique_id=2059799892]
+anchors_preset = 0
+offset_left = 6.0
+offset_top = 10.0
+offset_right = 42.0
+offset_bottom = 57.0
+script = ExtResource("6_portrait")
+
+[node name="SpeakerLabel" type="Label" parent="SafeFrame/UpperScene/DialogueBox" unique_id=2065500741]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 6.0
+offset_right = 254.0
+offset_bottom = 17.0
+
+[node name="DialogueLabel" type="Label" parent="SafeFrame/UpperScene/DialogueBox" unique_id=642753284]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 18.0
+offset_right = 256.0
+offset_bottom = 63.0
+theme_override_constants/line_spacing = 0
+autowrap_mode = 3
+clip_text = true
+
+[node name="LowerTapeDeck" type="Control" parent="SafeFrame" unique_id=564229234]
+anchors_preset = 0
+offset_top = 240.0
+offset_right = 270.0
+offset_bottom = 480.0
+script = ExtResource("7_deck")
+
+[node name="UpperDeck" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=852881993]
+anchors_preset = 0
+offset_right = 270.0
+offset_bottom = 92.0
+
+[node name="FreqButton" type="Button" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=218788496]
+custom_minimum_size = Vector2(28, 36)
+layout_mode = 0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = 34.0
+offset_bottom = 42.0
+focus_mode = 0
+
+[node name="RewindButton" type="Button" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=814958545]
+custom_minimum_size = Vector2(28, 38)
+layout_mode = 0
+offset_left = 6.0
+offset_top = 48.0
+offset_right = 34.0
+offset_bottom = 86.0
+focus_mode = 0
+
+[node name="CassetteBayView" type="Control" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=1570847460]
+anchors_preset = 0
+offset_left = 38.0
+offset_top = 6.0
+offset_right = 131.0
+offset_bottom = 86.0
+script = ExtResource("8_cassette")
+
+[node name="CassetteLabel" type="Label" parent="SafeFrame/LowerTapeDeck/UpperDeck/CassetteBayView" unique_id=851327958]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 9.0
+offset_right = 85.0
+offset_bottom = 21.0
+theme_override_colors/font_color = Color(0.0941176, 0.109804, 0.141176, 1)
+horizontal_alignment = 1
+clip_text = true
+
+[node name="ArchiveLabel" type="Label" parent="SafeFrame/LowerTapeDeck/UpperDeck/CassetteBayView" unique_id=247637553]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 68.0
+offset_right = 90.0
+offset_bottom = 79.0
+clip_text = true
+
+[node name="OscilloscopeView" type="Control" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=1692176932]
+anchors_preset = 0
+offset_left = 135.0
+offset_top = 6.0
+offset_right = 264.0
+offset_bottom = 86.0
+script = ExtResource("9_osc")
+
+[node name="OscTagLabel" type="Label" parent="SafeFrame/LowerTapeDeck/UpperDeck/OscilloscopeView" unique_id=1993492450]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 62.0
+offset_right = 121.0
+offset_bottom = 74.0
+horizontal_alignment = 1
+clip_text = true
+
+[node name="TapeStripView" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=443765310]
+anchors_preset = 0
+offset_top = 93.0
+offset_right = 270.0
+offset_bottom = 181.0
+script = ExtResource("10_strip")
+
+[node name="TelemetryBar" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=836806912]
+anchors_preset = 0
+offset_top = 183.0
+offset_right = 270.0
+offset_bottom = 197.0
+
+[node name="FreqLabel" type="Label" parent="SafeFrame/LowerTapeDeck/TelemetryBar" unique_id=537859547]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 2.0
+offset_right = 66.0
+offset_bottom = 13.0
+
+[node name="StatusLabel" type="Label" parent="SafeFrame/LowerTapeDeck/TelemetryBar" unique_id=1426234753]
+layout_mode = 0
+offset_left = 66.0
+offset_top = 2.0
+offset_right = 200.0
+offset_bottom = 13.0
+horizontal_alignment = 1
+clip_text = true
+
+[node name="TimeLabel" type="Label" parent="SafeFrame/LowerTapeDeck/TelemetryBar" unique_id=1534180100]
+layout_mode = 0
+offset_left = 200.0
+offset_top = 2.0
+offset_right = 264.0
+offset_bottom = 13.0
+horizontal_alignment = 2
+
+[node name="ActionRow" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=1084238878]
+anchors_preset = 0
+offset_top = 198.0
+offset_right = 270.0
+offset_bottom = 238.0
+
+[node name="CutButton" type="Button" parent="SafeFrame/LowerTapeDeck/ActionRow" unique_id=2067005447]
+custom_minimum_size = Vector2(62, 34)
+layout_mode = 0
+offset_left = 6.0
+offset_top = 2.0
+offset_right = 68.0
+offset_bottom = 36.0
+focus_mode = 0
+
+[node name="PatchButton" type="Button" parent="SafeFrame/LowerTapeDeck/ActionRow" unique_id=1648809538]
+custom_minimum_size = Vector2(62, 34)
+layout_mode = 0
+offset_left = 72.0
+offset_top = 2.0
+offset_right = 134.0
+offset_bottom = 36.0
+focus_mode = 0
+
+[node name="CopyButton" type="Button" parent="SafeFrame/LowerTapeDeck/ActionRow" unique_id=842339846]
+custom_minimum_size = Vector2(61, 34)
+layout_mode = 0
+offset_left = 138.0
+offset_top = 2.0
+offset_right = 199.0
+offset_bottom = 36.0
+focus_mode = 0
+
+[node name="PlayButton" type="Button" parent="SafeFrame/LowerTapeDeck/ActionRow" unique_id=2080580935]
+custom_minimum_size = Vector2(61, 34)
+layout_mode = 0
+offset_left = 203.0
+offset_top = 2.0
+offset_right = 264.0
+offset_bottom = 36.0
+focus_mode = 0

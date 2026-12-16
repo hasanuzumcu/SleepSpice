@@ -1,4 +1,4 @@
-# Somnium — Oyun Tasarım İskeleti (v0.1)
+# SleepSplice — Oyun Tasarım İskeleti (v0.1)
 
 ## Çekirdek Döngü
 1. Ziyaretçi tezgâha gelir; arka plan ışığı ve yağmur ziyaretçinin **Rüya Aurasına** göre renk değiştirir.
@@ -15,6 +15,6 @@
 - `amber_fog` (Sarı — Nostalji): Kesmek ağır duygusal kayıp yaratır; doğru duygu yaması gerekir.
 
 ## Kapsam (v1.0)
-- Ana Hikâye: 5 Gece, toplam 12 ziyaretçi + Sami'nin kendi siyah kasetinin finali (3 son).
+- Ana Hikâye: 5 Gece, toplam 12 ziyaretçi + oyuncunun kendi adını verdiği görevlinin siyah kasetinin finali (3 son).
 - Ek Mod: Sonsuz Gece Vardiyası (prosedürel kaset arızaları).
 - Gelir Modeli: Ücretsiz + isteğe bağlı ödüllü reklam (ekstra yama, +15sn süre, kaseti başa sarma). *Not: Reklam SDK'sı sadece son fazda eklenecek.*

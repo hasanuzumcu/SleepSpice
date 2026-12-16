@@ -1,0 +1,120 @@
+{
+	"case_id": "test_case_01",
+	"night": 1,
+	"clock": "02:15",
+	"tape_code": "03:17",
+	"visitor_name_key": "CASE01_VISITOR_NAME",
+	"tape_label_key": "CASE01_TAPE_LABEL",
+	"intro_dialogue_key": "CASE01_INTRO_DIALOGUE",
+	"actor_sprite_path": "res://assets/sprites/visitors/leyla_actor.png",
+	"portrait_path": "res://assets/sprites/visitors/leyla_portrait.png",
+	"aura": "midnight_blue",
+	"target_rem_freq": 3.17,
+	"total_duration": "03:00",
+	"initial_frame_index": 0,
+	"frames": [
+		{
+			"id": "frame_01",
+			"timecode": "00:10",
+			"title_key": "CASE01_FRAME_1",
+			"visual_type": "corridor",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_02",
+			"timecode": "00:45",
+			"title_key": "CASE01_FRAME_2",
+			"visual_type": "stairs",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_03",
+			"timecode": "01:20",
+			"title_key": "CASE01_FRAME_3",
+			"visual_type": "stairs_loop_anomaly",
+			"is_anomaly": true,
+			"false_anomaly": false,
+			"anomaly_type": "rem_loop_0317"
+		},
+		{
+			"id": "frame_04",
+			"timecode": "02:05",
+			"title_key": "CASE01_FRAME_4",
+			"visual_type": "abyss",
+			"is_anomaly": false,
+			"false_anomaly": true,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_05",
+			"timecode": "02:50",
+			"title_key": "CASE01_FRAME_5",
+			"visual_type": "locked_door",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		}
+	],
+	"outcomes": {
+		"PATCH": {
+			"result_id": "PATCH",
+			"dialogue_key": "CASE01_OUTCOME_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#39D98A",
+			"mood": "relieved",
+			"aura": "amber_fog"
+		},
+		"CUT": {
+			"result_id": "CUT",
+			"dialogue_key": "CASE01_OUTCOME_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#E09F3E",
+			"mood": "hollow",
+			"aura": "midnight_blue"
+		},
+		"COPY": {
+			"result_id": "COPY",
+			"dialogue_key": "CASE01_OUTCOME_COPY",
+			"status_key": "STATUS_DONE_SECRET",
+			"status_color": "#D4A5FF",
+			"mood": "anxious",
+			"aura": "violet_haze"
+		},
+		"COPY_PATCH": {
+			"result_id": "COPY_PATCH",
+			"dialogue_key": "CASE01_OUTCOME_COPY_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#D4A5FF",
+			"mood": "relieved",
+			"aura": "amber_fog"
+		},
+		"COPY_CUT": {
+			"result_id": "COPY_CUT",
+			"dialogue_key": "CASE01_OUTCOME_COPY_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#D4A5FF",
+			"mood": "hollow",
+			"aura": "violet_haze"
+		},
+		"WRONG_FRAME": {
+			"result_id": "WRONG_FRAME",
+			"dialogue_key": "CASE01_OUTCOME_WRONG_FRAME",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "anxious",
+			"aura": "crimson_alert"
+		},
+		"UNTOUCHED": {
+			"result_id": "UNTOUCHED",
+			"dialogue_key": "CASE01_OUTCOME_UNTOUCHED",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "anxious",
+			"aura": "crimson_alert"
+		}
+	}
+}

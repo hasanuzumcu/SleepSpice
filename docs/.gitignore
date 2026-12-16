@@ -1,0 +1,13 @@
+# Godot 4
+.godot/
+*.translation
+export_presets.cfg
+
+# macOS & IDE
+.DS_Store
+.vscode/
+*.swp
+
+# Python (ilerideki pixelize betiği için)
+__pycache__/
+.venv/

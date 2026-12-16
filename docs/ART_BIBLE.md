@@ -1,4 +1,4 @@
-# Somnium — Sanat ve Palet Kuralları
+# SleepSplice — Sanat ve Palet Kuralları
 
 ## Ekran Yerleşimi (270x480)
 - Üst Bar (0–20 px): Oyun adı, Gece numarası, Vardiya saati.
