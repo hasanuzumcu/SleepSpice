@@ -12,6 +12,7 @@ const COLOR_BG := Color("#0B1020")
 var _frame_data: Dictionary = {}
 var _is_tuned: bool = true
 var _is_playing: bool = false
+var _is_burned: bool = false
 var _phase: float = 0.0
 var _accum: float = 0.0
 var _flash_mode: String = ""
@@ -26,6 +27,12 @@ func set_signal_state(frame_data: Dictionary, is_tuned: bool, is_playing: bool) 
 	_frame_data = frame_data
 	_is_tuned = is_tuned
 	_is_playing = is_playing
+	_update_tag_label()
+	queue_redraw()
+
+
+func set_burned(burned: bool) -> void:
+	_is_burned = burned
 	_update_tag_label()
 	queue_redraw()
 
@@ -59,9 +66,15 @@ func _update_tag_label() -> void:
 	if tag_label == null:
 		return
 	var tc := String(_frame_data.get("timecode", "00:00"))
+	if _is_burned:
+		tag_label.text = GameState.tr_fmt("OSC_BURNED", {"time": tc})
+		tag_label.add_theme_color_override("font_color", COLOR_ANOMALY)
+		return
+
 	var intervention := String(_frame_data.get("intervention", "NONE"))
 	var archived := bool(_frame_data.get("archived", false))
 	var is_anom := bool(_frame_data.get("is_anomaly", false))
+	var false_anom := bool(_frame_data.get("false_anomaly", false))
 
 	var key := "OSC_STABLE"
 	var col := COLOR_STABLE
@@ -72,9 +85,9 @@ func _update_tag_label() -> void:
 	elif intervention == "PATCH":
 		key = "OSC_PATCHED"
 		col = COLOR_STABLE
-	elif not _is_tuned and (is_anom or bool(_frame_data.get("false_anomaly", false))):
+	elif not _is_tuned and (is_anom or false_anom):
 		key = "OSC_DETUNED"
-		col = COLOR_PATCH
+		col = COLOR_ANOMALY if false_anom else COLOR_PATCH
 	elif is_anom:
 		if archived:
 			key = "OSC_COPIED"
@@ -94,19 +107,16 @@ func _draw() -> void:
 	var w := int(size.x)
 	var h := int(size.y)
 
-	# Outer CRT metallic frame
 	draw_rect(Rect2(0, 0, w, h), Color("#475263"))
 	draw_rect(Rect2(1, 1, w - 2, h - 2), Color("#2A313D"))
 	draw_rect(Rect2(4, 4, w - 8, h - 8), Color("#181C24"))
 
-	# Inner phosphor screen
 	var sx := 6
 	var sy := 6
 	var sw := w - 12
 	var sh := h - 12
-	draw_rect(Rect2(sx, sy, sw, sh), COLOR_BG)
+	draw_rect(Rect2(sx, sy, sw, sh), Color("#1A090D") if _is_burned else COLOR_BG)
 
-	# Crisp 1px background grid
 	for gx in range(sx + 12, sx + sw, 16):
 		draw_rect(Rect2(gx, sy + 1, 1, sh - 2), COLOR_GRID)
 	for gy in range(sy + 10, sy + sh - 14, 14):
@@ -114,8 +124,6 @@ func _draw() -> void:
 
 	var mid_y := sy + int((sh - 14) / 2) + 2
 	var center_x := sx + int(sw / 2)
-
-	# Center vertical playhead reference hair-line
 	draw_rect(Rect2(center_x, sy + 2, 1, sh - 16), Color("#233B4D"))
 
 	var intervention := String(_frame_data.get("intervention", "NONE"))
@@ -130,19 +138,19 @@ func _draw() -> void:
 		var amp := 1
 		var bar_col := COLOR_STABLE
 
-		if intervention == "CUT":
-			# Spliced flatline with tiny tape hiss ticks at edges
+		if _is_burned:
+			amp = 1 if (i % 5 != 0) else 3
+			bar_col = COLOR_ANOMALY
+		elif intervention == "CUT":
 			var edge_dist := absf(norm - 0.5)
 			amp = 1 if edge_dist < 0.36 else 2
 			bar_col = Color("#475263") if edge_dist < 0.36 else COLOR_STABLE
 		elif intervention == "PATCH":
-			# Repaired harmonic wave (green + warm gold carrier nodes)
 			var wave := sin(norm * 14.0 + _phase + float(frame_seed)) * 6.0
 			var env := 0.55 + 0.45 * sin(norm * PI)
 			amp = max(1, roundi(absf(wave * env)))
 			bar_col = COLOR_PATCH if (i % 11 == 0) else COLOR_STABLE
 		elif is_anom or (not _is_tuned and false_anom):
-			# Left third leads in green, right two-thirds erupt into red anomaly spikes
 			if norm < 0.34 and _is_tuned:
 				var pre := sin(norm * 22.0 + _phase) * 5.0
 				amp = max(1, roundi(absf(pre)))
@@ -154,7 +162,6 @@ func _draw() -> void:
 				amp = max(1, roundi(absf(hash_v * burst) * (22.0 * maxf(0.22, env_a))))
 				bar_col = COLOR_ARCHIVE if (archived and i % 4 == 0) else COLOR_ANOMALY
 		else:
-			# Healthy REM sleep waveform
 			var detune_jitter := 0.0 if _is_tuned else sin(float(i * 23) + _phase * 4.0) * 3.0
 			var calm := sin(norm * 16.0 + _phase + float(frame_seed) * 0.9) * 5.0
 			var mod := cos(norm * 7.0 - _phase * 0.6) * 3.0
@@ -165,14 +172,12 @@ func _draw() -> void:
 		amp = clampi(amp, 1, max_half)
 		draw_rect(Rect2(px, mid_y - amp, 1, amp * 2 + 1), bar_col)
 
-	# Archive capture brackets when copied to black cassette
 	if archived:
 		draw_rect(Rect2(sx + 4, sy + 4, 6, 1), COLOR_ARCHIVE)
 		draw_rect(Rect2(sx + 4, sy + 4, 1, 6), COLOR_ARCHIVE)
 		draw_rect(Rect2(sx + sw - 10, sy + 4, 6, 1), COLOR_ARCHIVE)
 		draw_rect(Rect2(sx + sw - 5, sy + 4, 1, 6), COLOR_ARCHIVE)
 
-	# Brief crisp 1px border flash on button actions
 	if _flash_timer > 0.0:
 		var fcol := COLOR_STABLE
 		if _flash_mode == "COPY":

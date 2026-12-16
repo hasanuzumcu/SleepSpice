@@ -1,0 +1,123 @@
+{
+	"case_id": "test_case_02",
+	"case_number": 2,
+	"night": 1,
+	"clock": "03:40",
+	"visitor_style": "kerem",
+	"visitor_name_key": "CASE02_VISITOR_NAME",
+	"intro_dialogue_key": "CASE02_INTRO_DIALOGUE",
+	"actor_sprite_path": "res://assets/sprites/visitors/kerem_actor.png",
+	"portrait_path": "res://assets/sprites/visitors/kerem_portrait.png",
+	"aura": "violet_haze",
+	"base_freq": 5.40,
+	"initial_freq_step": 0,
+	"target_freq_step": 2,
+	"overheat_seconds": 0.0,
+	"total_duration": "03:10",
+	"initial_frame_index": 0,
+	"frames": [
+		{
+			"id": "frame_01",
+			"timecode": "00:15",
+			"title_key": "CASE02_FRAME_1",
+			"visual_type": "platform",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_02",
+			"timecode": "00:52",
+			"title_key": "CASE02_FRAME_2",
+			"visual_type": "mirror_hall",
+			"is_anomaly": false,
+			"false_anomaly": true,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_03",
+			"timecode": "01:35",
+			"title_key": "CASE02_FRAME_3",
+			"visual_type": "corridor",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_04",
+			"timecode": "02:18",
+			"title_key": "CASE02_FRAME_4",
+			"visual_type": "mirror_whisper_anomaly",
+			"is_anomaly": true,
+			"false_anomaly": false,
+			"anomaly_type": "violet_hallucination"
+		},
+		{
+			"id": "frame_05",
+			"timecode": "02:58",
+			"title_key": "CASE02_FRAME_5",
+			"visual_type": "locked_door",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		}
+	],
+	"outcomes": {
+		"PATCH": {
+			"result_id": "PATCH",
+			"dialogue_key": "CASE02_OUTCOME_PATCH",
+			"morning_key": "CASE02_MORNING_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#39D98A",
+			"mood": "relieved"
+		},
+		"CUT": {
+			"result_id": "CUT",
+			"dialogue_key": "CASE02_OUTCOME_CUT",
+			"morning_key": "CASE02_MORNING_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#E09F3E",
+			"mood": "hollow"
+		},
+		"COPY": {
+			"result_id": "COPY",
+			"dialogue_key": "CASE02_OUTCOME_COPY",
+			"morning_key": "CASE02_MORNING_COPY",
+			"status_key": "STATUS_DONE_SECRET",
+			"status_color": "#D4A5FF",
+			"mood": "anxious"
+		},
+		"COPY_PATCH": {
+			"result_id": "COPY_PATCH",
+			"dialogue_key": "CASE02_OUTCOME_COPY_PATCH",
+			"morning_key": "CASE02_MORNING_COPY_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#D4A5FF",
+			"mood": "relieved"
+		},
+		"COPY_CUT": {
+			"result_id": "COPY_CUT",
+			"dialogue_key": "CASE02_OUTCOME_COPY_CUT",
+			"morning_key": "CASE02_MORNING_COPY_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#D4A5FF",
+			"mood": "hollow"
+		},
+		"WRONG_FRAME": {
+			"result_id": "WRONG_FRAME",
+			"dialogue_key": "CASE02_OUTCOME_WRONG_FRAME",
+			"morning_key": "CASE02_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "anxious"
+		},
+		"UNTOUCHED": {
+			"result_id": "UNTOUCHED",
+			"dialogue_key": "CASE02_OUTCOME_UNTOUCHED",
+			"morning_key": "CASE02_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "anxious"
+		}
+	}
+}

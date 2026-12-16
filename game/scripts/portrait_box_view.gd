@@ -4,6 +4,7 @@ var bg_color: Color = Color("#1B2845")
 var rim_color: Color = Color("#3E5C76")
 var glow_color: Color = Color("#E09F3E")
 var mood: String = "anxious"
+var visitor_style: String = "leyla"
 
 var _portrait_texture: Texture2D = null
 
@@ -12,6 +13,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
+
+
+func set_visitor_style(style_id: String) -> void:
+	visitor_style = style_id if not style_id.is_empty() else "leyla"
+	queue_redraw()
 
 
 func set_portrait_path(portrait_path: String) -> void:
@@ -45,7 +51,6 @@ func _draw() -> void:
 	var w := int(size.x)
 	var h := int(size.y)
 
-	# Outer pixel border & aura-tinted backdrop (36x47)
 	draw_rect(Rect2(0, 0, w, h), rim_color)
 	draw_rect(Rect2(1, 1, w - 2, h - 2), bg_color)
 
@@ -57,12 +62,80 @@ func _draw() -> void:
 		draw_rect(Rect2(0, h - 1, w, 1), rim_color)
 		draw_rect(Rect2(0, 0, 1, h), rim_color)
 		draw_rect(Rect2(w - 1, 0, 1, h), rim_color)
+	elif visitor_style == "kerem":
+		_draw_kerem_portrait(w, h)
+	elif visitor_style == "selin":
+		_draw_selin_portrait(w, h)
 	else:
 		_draw_leyla_portrait_placeholder(w, h)
 
-	# Corner status LED pixel
 	var led := Color("#39D98A") if mood == "relieved" else glow_color
 	draw_rect(Rect2(w - 4, 2, 2, 2), led)
+
+
+func _draw_kerem_portrait(_w: int, h: int) -> void:
+	var cx := 18
+	var coat := Color("#2F2846").lerp(bg_color, 0.2)
+	var hair_dark := Color("#13111A")
+	var hair_main := Color("#232030")
+	var skin := Color("#D8B89E")
+	var shadow := Color("#A3816A")
+
+	draw_rect(Rect2(cx - 13, 35, 26, h - 36), coat)
+	draw_rect(Rect2(cx - 6, 32, 12, 6), Color("#4A345C"))
+	draw_rect(Rect2(cx - 7, 13, 14, 17), skin)
+	draw_rect(Rect2(cx - 5, 30, 10, 2), shadow)
+	draw_rect(Rect2(cx - 9, 8, 18, 6), hair_dark)
+	draw_rect(Rect2(cx - 8, 9, 16, 4), hair_main)
+	draw_rect(Rect2(cx - 8, 13, 2, 10), hair_dark)
+	draw_rect(Rect2(cx + 6, 13, 2, 10), hair_dark)
+
+	var frame_col := Color("#D4A5FF") if mood != "hollow" else Color("#6B7280")
+	draw_rect(Rect2(cx - 6, 19, 5, 4), frame_col)
+	draw_rect(Rect2(cx + 1, 19, 5, 4), frame_col)
+	draw_rect(Rect2(cx - 1, 20, 2, 1), frame_col)
+	if mood == "relieved":
+		draw_rect(Rect2(cx - 5, 21, 3, 1), Color("#E8ECF2"))
+		draw_rect(Rect2(cx + 2, 21, 3, 1), Color("#E8ECF2"))
+	elif mood == "hollow":
+		draw_rect(Rect2(cx - 5, 20, 3, 2), hair_dark)
+		draw_rect(Rect2(cx + 2, 20, 3, 2), hair_dark)
+	else:
+		draw_rect(Rect2(cx - 4, 20, 2, 2), Color("#E8ECF2"))
+		draw_rect(Rect2(cx + 3, 20, 2, 2), Color("#E8ECF2"))
+	draw_rect(Rect2(cx - 2, 27, 4, 1), shadow)
+
+
+func _draw_selin_portrait(_w: int, h: int) -> void:
+	var cx := 18
+	var coat := Color("#54202B").lerp(bg_color, 0.2)
+	var hair_dark := Color("#180E10")
+	var hair_main := Color("#2E191D")
+	var skin := Color("#DFBDA4")
+	var shadow := Color("#AA826A")
+	var lip_col := Color("#B25962")
+
+	draw_rect(Rect2(cx - 12, 35, 24, h - 36), coat)
+	draw_rect(Rect2(cx - 3, 34, 6, h - 35), Color("#18141A"))
+	draw_rect(Rect2(cx - 9, 9, 18, 23), hair_dark)
+	draw_rect(Rect2(cx - 8, 10, 16, 21), hair_main)
+	draw_rect(Rect2(cx - 6, 14, 12, 15), skin)
+	draw_rect(Rect2(cx - 4, 29, 8, 2), skin)
+	draw_rect(Rect2(cx - 7, 10, 14, 5), hair_main)
+	draw_rect(Rect2(cx - 7, 15, 7, 2), hair_main)
+
+	if mood == "relieved":
+		draw_rect(Rect2(cx - 5, 21, 3, 1), hair_dark)
+		draw_rect(Rect2(cx + 2, 21, 3, 1), hair_dark)
+	elif mood == "hollow":
+		draw_rect(Rect2(cx - 5, 20, 3, 3), hair_dark)
+		draw_rect(Rect2(cx + 2, 20, 3, 3), hair_dark)
+	else:
+		draw_rect(Rect2(cx - 5, 20, 3, 2), Color("#E8ECF2"))
+		draw_rect(Rect2(cx + 2, 20, 3, 2), Color("#E8ECF2"))
+		draw_rect(Rect2(cx - 4, 20, 2, 2), hair_dark)
+		draw_rect(Rect2(cx + 3, 20, 2, 2), hair_dark)
+	draw_rect(Rect2(cx - 1, 27, 3, 1), shadow if mood == "hollow" else lip_col)
 
 
 func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:
@@ -81,7 +154,6 @@ func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:
 	var shadow := Color("#A37E66")
 	var lip_col := Color("#9E6B64")
 
-	# Sloped narrower green shoulders & collar (y: 34..h-1)
 	draw_rect(Rect2(cx - 11, 35, 22, 3), outline)
 	draw_rect(Rect2(cx - 13, 38, 26, h - 39), outline)
 	draw_rect(Rect2(cx - 10, 36, 20, 3), coat_main)
@@ -89,13 +161,11 @@ func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:
 	draw_rect(Rect2(cx - 11, 36, 4, 1), coat_light)
 	draw_rect(Rect2(cx + 7, 36, 4, 1), coat_light)
 
-	# V-neck collar & slender neck
 	draw_rect(Rect2(cx - 4, 35, 8, 6), Color("#151A22"))
 	draw_rect(Rect2(cx - 2, 31, 4, 5), shadow)
 	draw_rect(Rect2(cx - 1, 31, 2, 4), skin)
 	draw_rect(Rect2(cx - 1, 40, 2, h - 41), outline)
 
-	# Rounded green hood dome (y: 5..36)
 	draw_rect(Rect2(cx - 8, 5, 16, 2), outline)
 	draw_rect(Rect2(cx - 11, 7, 22, 3), outline)
 	draw_rect(Rect2(cx - 12, 10, 24, 24), outline)
@@ -104,17 +174,14 @@ func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:
 	draw_rect(Rect2(cx - 11, 10, 22, 24), coat_main)
 	draw_rect(Rect2(cx - 10, 33, 20, 2), coat_shadow)
 
-	# Dark hood interior & back brown hair
 	draw_rect(Rect2(cx - 9, 10, 18, 24), Color("#0D1217"))
 	draw_rect(Rect2(cx - 8, 11, 16, 23), hair_dark)
 
-	# Tapered oval feminine face (y: 13..31)
 	draw_rect(Rect2(cx - 6, 13, 12, 13), skin)
 	draw_rect(Rect2(cx - 5, 26, 10, 3), skin)
 	draw_rect(Rect2(cx - 3, 29, 6, 2), skin)
 	draw_rect(Rect2(cx - 2, 31, 4, 1), shadow)
 
-	# Center-parted wet brown bangs & shoulder-length locks
 	draw_rect(Rect2(cx - 7, 10, 14, 4), hair_main)
 	draw_rect(Rect2(cx, 10, 1, 3), hair_dark)
 	draw_rect(Rect2(cx - 7, 13, 5, 3), hair_main)
@@ -122,7 +189,6 @@ func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:
 	draw_rect(Rect2(cx - 3, 14, 1, 3), hair_dark)
 	draw_rect(Rect2(cx + 2, 14, 1, 3), hair_dark)
 
-	# Long wet brown strands falling down onto green shoulders (y: 14..43)
 	draw_rect(Rect2(cx - 8, 14, 3, 25), hair_main)
 	draw_rect(Rect2(cx + 5, 14, 3, 25), hair_main)
 	draw_rect(Rect2(cx - 8, 39, 2, 4), hair_dark)
@@ -132,7 +198,6 @@ func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:
 	draw_rect(Rect2(cx - 7, 34, 1, 5), hair_hi)
 	draw_rect(Rect2(cx + 6, 34, 1, 5), hair_hi)
 
-	# Worried brows, lashes, eyes & soft lips
 	draw_rect(Rect2(cx - 5, 19, 2, 1), hair_dark)
 	draw_rect(Rect2(cx - 3, 18, 2, 1), hair_dark)
 	draw_rect(Rect2(cx + 1, 18, 2, 1), hair_dark)

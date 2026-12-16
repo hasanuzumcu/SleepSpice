@@ -59,14 +59,14 @@ var _aura_tween: Tween = null
 var _debug_buttons: Dictionary = {}
 var _current_dialogue_key: String = ""
 var _current_speaker_key: String = ""
-var _current_tape_code: String = "03:17"
 var _current_night: int = 1
-var _current_clock: String = "02:15"
+var _current_clock: String = "01:15"
 
 
 func _ready() -> void:
 	_load_backdrop_texture()
 	_build_debug_aura_buttons()
+	top_left_label.text = tr("GAME_TITLE")
 	set_aura_immediate("midnight_blue")
 	GameState.player_name_changed.connect(_on_player_name_changed)
 
@@ -110,14 +110,10 @@ func _build_debug_aura_buttons() -> void:
 		_debug_buttons[aura_id] = btn
 
 
-func set_header_info(tape_code: String, night_num: int, clock_text: String) -> void:
-	_current_tape_code = tape_code
+func set_header_info(night_num: int, clock_text: String) -> void:
 	_current_night = night_num
 	_current_clock = clock_text
-	top_left_label.text = GameState.tr_fmt("HUD_TOP_LEFT", {
-		"game_title": tr("GAME_TITLE"),
-		"tape_code": _current_tape_code
-	})
+	top_left_label.text = tr("GAME_TITLE")
 	top_right_label.text = GameState.tr_fmt("HUD_SHIFT_INFO", {
 		"night": str(_current_night),
 		"clock": _current_clock
@@ -132,6 +128,13 @@ func set_dialogue(speaker_key: String, dialogue_key: String, mood: String = "anx
 	dialogue_label.text = GameState.tr_fmt(_current_dialogue_key)
 	actor_overlay.call("set_visitor_mood", current_mood)
 	_sync_live_overlays()
+
+
+func set_visitor_visuals(visitor_style: String, actor_sprite_path: String, portrait_path: String) -> void:
+	actor_overlay.call("set_visitor_style", visitor_style)
+	actor_overlay.call("set_actor_sprite_path", actor_sprite_path)
+	portrait_view.call("set_visitor_style", visitor_style)
+	portrait_view.call("set_portrait_path", portrait_path)
 
 
 func set_visitor_sprites(actor_sprite_path: String, portrait_path: String) -> void:

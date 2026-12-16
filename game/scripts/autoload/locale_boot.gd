@@ -25,7 +25,7 @@ func _load_csv_translations() -> void:
 				if row.size() > col_idx:
 					var key := row[0].strip_edges()
 					if not key.is_empty():
-						translation.add_message(key, row[col_idx])
+						translation.add_message(key, row[col_idx].c_unescape())
 			TranslationServer.add_translation(translation)
 	TranslationServer.set_locale(TARGET_LOCALE)
 
@@ -66,6 +66,21 @@ func _apply_pixel_theme() -> void:
 	default_theme.set_color("font_pressed_color", "Button", Color("#E09F3E"))
 	default_theme.set_color("font_disabled_color", "Button", Color("#475263"))
 	default_theme.set_color("font_color", "Label", Color("#E8ECF2"))
+
+	var input_normal := _make_pixel_box(Color("#0B1020"), Color("#475263"))
+	input_normal.content_margin_left = 5.0
+	input_normal.content_margin_right = 5.0
+	var input_focus := _make_pixel_box(Color("#0B1020"), Color("#E09F3E"))
+	input_focus.content_margin_left = 5.0
+	input_focus.content_margin_right = 5.0
+
+	default_theme.set_stylebox("normal", "LineEdit", input_normal)
+	default_theme.set_stylebox("focus", "LineEdit", input_focus)
+	default_theme.set_stylebox("read_only", "LineEdit", disabled_box)
+	default_theme.set_color("font_color", "LineEdit", Color("#E8ECF2"))
+	default_theme.set_color("font_placeholder_color", "LineEdit", Color("#5B677A"))
+	default_theme.set_color("caret_color", "LineEdit", Color("#E09F3E"))
+	default_theme.set_color("selection_color", "LineEdit", Color("#3E5C76"))
 
 
 func _make_pixel_box(bg: Color, border: Color) -> StyleBoxFlat:

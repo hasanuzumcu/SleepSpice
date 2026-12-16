@@ -12,10 +12,12 @@ const CENTER_X := 135
 var frames: Array[Dictionary] = []
 var selected_index: int = 0
 var interaction_locked: bool = false
+var is_freq_tuned: bool = true
+var is_tape_burned: bool = false
 
 var _scroll_px: float = 0.0
 var _is_dragging: bool = false
-var _drag_Moved: bool = false
+var _drag_moved: bool = false
 var _press_x: float = 0.0
 var _press_scroll: float = 0.0
 var _snap_tween: Tween = null
@@ -26,11 +28,23 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-func setup_frames(new_frames: Array[Dictionary], initial_idx: int = 0) -> void:
+func setup_frames(new_frames: Array[Dictionary], initial_idx: int = 0, freq_tuned: bool = true) -> void:
 	frames = new_frames
+	is_freq_tuned = freq_tuned
+	is_tape_burned = false
 	selected_index = clampi(initial_idx, 0, max(0, frames.size() - 1))
 	_kill_snap_tween()
 	_scroll_px = float(selected_index * STRIDE)
+	queue_redraw()
+
+
+func set_freq_tuned(tuned: bool) -> void:
+	is_freq_tuned = tuned
+	queue_redraw()
+
+
+func set_burned(burned: bool) -> void:
+	is_tape_burned = burned
 	queue_redraw()
 
 
@@ -100,7 +114,7 @@ func _gui_input(event: InputEvent) -> void:
 func _begin_pointer(pos_x: float) -> void:
 	_kill_snap_tween()
 	_is_dragging = true
-	_drag_Moved = false
+	_drag_moved = false
 	_press_x = pos_x
 	_press_scroll = _scroll_px
 
@@ -110,7 +124,7 @@ func _move_pointer(pos_x: float) -> void:
 		return
 	var dx := pos_x - _press_x
 	if absf(dx) >= 4.0:
-		_drag_Moved = true
+		_drag_moved = true
 	var max_scroll := float(max(0, frames.size() - 1) * STRIDE)
 	_scroll_px = clampf(_press_scroll - dx, -16.0, max_scroll + 16.0)
 
@@ -129,8 +143,7 @@ func _end_pointer(pos: Vector2) -> void:
 		return
 	_is_dragging = false
 
-	if not _drag_Moved:
-		# Direct tap on any visible frame card jumps smoothly to it
+	if not _drag_moved:
 		var tapped := _hit_test_card(pos)
 		if tapped != -1 and tapped != selected_index:
 			strip_scrubbed.emit(1 if tapped > selected_index else -1)
@@ -161,21 +174,21 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, w, 1), Color("#2A313D"))
 	draw_rect(Rect2(0, h - 1, w, 1), Color("#2A313D"))
 
-	# Perforated brown magnetic film strip (y: 8..65)
-	draw_rect(Rect2(0, 8, w, 57), Color("#38271D"))
-	draw_rect(Rect2(0, 8, w, 1), Color("#593F2E"))
-	draw_rect(Rect2(0, 64, w, 1), Color("#221711"))
+	# Perforated brown magnetic film strip (charred if burned)
+	var film_col := Color("#231114") if is_tape_burned else Color("#38271D")
+	var film_hi := Color("#4A121C") if is_tape_burned else Color("#593F2E")
+	draw_rect(Rect2(0, 8, w, 56), film_col)
+	draw_rect(Rect2(0, 8, w, 1), film_hi)
+	draw_rect(Rect2(0, 63, w, 1), Color("#221711"))
 
-	# Scrolling film sprocket perforations aligned to integer pixels
 	var perf_offset := posmod(-scroll_i, 8)
 	for px in range(perf_offset - 8, w + 8, 8):
 		draw_rect(Rect2(px, 10, 4, 3), Color("#14171E"))
-		draw_rect(Rect2(px, 60, 4, 3), Color("#14171E"))
+		draw_rect(Rect2(px, 59, 4, 3), Color("#14171E"))
 
 	var font := ThemeDB.get_default_theme().default_font
 	var fsize := ThemeDB.get_default_theme().default_font_size
 
-	# Draw the 5 dream frames
 	for i in range(frames.size()):
 		var fdata := frames[i]
 		var cx := CENTER_X + i * STRIDE - scroll_i
@@ -186,12 +199,17 @@ func _draw() -> void:
 		var is_sel := (i == selected_index)
 		var intervention := String(fdata.get("intervention", "NONE"))
 		var is_anom := bool(fdata.get("is_anomaly", false))
+		var false_anom := bool(fdata.get("false_anomaly", false))
+		var active_false_parasite := (false_anom and not is_freq_tuned and intervention == "NONE")
+		var shows_red := ((is_anom and intervention == "NONE") or active_false_parasite)
 		var archived := bool(fdata.get("archived", false))
 
 		var border_col := Color("#8A95A6")
-		if intervention == "PATCH" or intervention == "CUT":
+		if is_tape_burned:
+			border_col = Color("#FF3B4E")
+		elif intervention == "PATCH" or intervention == "CUT":
 			border_col = Color("#39D98A")
-		elif is_anom and not archived:
+		elif shows_red and not archived:
 			border_col = Color("#FF3B4E")
 		elif archived:
 			border_col = Color("#D4A5FF")
@@ -202,16 +220,17 @@ func _draw() -> void:
 		draw_rect(Rect2(lx, CARD_Y, CARD_W, CARD_H), border_col)
 		draw_rect(Rect2(lx + 1, CARD_Y + 1, CARD_W - 2, CARD_H - 2), Color("#0B1020"))
 
-		_draw_frame_thumbnail(Rect2i(lx + 2, CARD_Y + 2, CARD_W - 4, CARD_H - 4), fdata)
+		_draw_frame_thumbnail(Rect2i(lx + 2, CARD_Y + 2, CARD_W - 4, CARD_H - 4), fdata, active_false_parasite)
 
-		# Labels below card (timecode & localized frame title)
 		if font != null:
 			var tc := String(fdata.get("timecode", "00:00"))
 			var title := tr(String(fdata.get("title_key", "")))
 			var text_col := Color("#E8ECF2")
-			if intervention == "PATCH" or intervention == "CUT":
+			if is_tape_burned:
+				text_col = Color("#FF3B4E")
+			elif intervention == "PATCH" or intervention == "CUT":
 				text_col = Color("#39D98A")
-			elif is_anom and intervention == "NONE":
+			elif shows_red:
 				text_col = Color("#FF3B4E")
 			elif archived:
 				text_col = Color("#D4A5FF")
@@ -220,10 +239,9 @@ func _draw() -> void:
 
 			var tc_w := int(font.get_string_size(tc, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x)
 			var ti_w := int(font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x)
-			draw_string(font, Vector2(cx - int(tc_w / 2), 74), tc, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, text_col)
-			draw_string(font, Vector2(cx - int(ti_w / 2), 84), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, text_col)
+			draw_string(font, Vector2(cx - int(tc_w / 2), 73), tc, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, text_col)
+			draw_string(font, Vector2(cx - int(ti_w / 2), 83), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, text_col)
 
-	# Fixed center white playhead pointer arrow at top (x = 135)
 	_draw_playhead_arrow(CENTER_X, 1)
 
 
@@ -237,16 +255,16 @@ func _draw_playhead_arrow(cx: int, top_y: int) -> void:
 	draw_rect(Rect2(cx, top_y + 12, 1, 2), Color("#E8ECF2"))
 
 
-func _draw_frame_thumbnail(r: Rect2i, fdata: Dictionary) -> void:
+func _draw_frame_thumbnail(r: Rect2i, fdata: Dictionary, active_false_parasite: bool) -> void:
 	var vtype := String(fdata.get("visual_type", "corridor"))
 	var intervention := String(fdata.get("intervention", "NONE"))
+	var patch_id := String(fdata.get("patch_id", ""))
 	var archived := bool(fdata.get("archived", false))
 	var x := r.position.x
 	var y := r.position.y
 	var w := r.size.x
 	var h := r.size.y
 
-	# Base interior palette
 	draw_rect(Rect2(x, y, w, h), Color("#1B2845"))
 
 	match vtype:
@@ -268,12 +286,9 @@ func _draw_frame_thumbnail(r: Rect2i, fdata: Dictionary) -> void:
 			for s in range(5):
 				draw_rect(Rect2(x + 3 + s * 7, y + 31 - s * 5, 12, 3), step_col)
 			if intervention == "NONE":
-				# Red 03:17 glitch fragments
-				draw_rect(Rect2(x + 20, y + 4, 18, 5), Color("#4A121C"))
-				draw_rect(Rect2(x + 22, y + 5, 2, 3), Color("#FF3B4E"))
-				draw_rect(Rect2(x + 26, y + 5, 2, 3), Color("#FF3B4E"))
-				draw_rect(Rect2(x + 31, y + 5, 1, 3), Color("#FF3B4E"))
-				draw_rect(Rect2(x + 34, y + 5, 2, 3), Color("#FF3B4E"))
+				draw_rect(Rect2(x + 18, y + 5, 20, 4), Color("#4A121C"))
+				draw_rect(Rect2(x + 20, y + 6, 4, 2), Color("#FF3B4E"))
+				draw_rect(Rect2(x + 28, y + 6, 6, 2), Color("#FF3B4E"))
 		"abyss":
 			draw_rect(Rect2(x, y, w, 14), Color("#3E5C76"))
 			draw_rect(Rect2(x + 4, y + 14, w - 8, h - 14), Color("#070A12"))
@@ -283,9 +298,72 @@ func _draw_frame_thumbnail(r: Rect2i, fdata: Dictionary) -> void:
 			draw_rect(Rect2(x, y, w, h), Color("#242D3B"))
 			draw_rect(Rect2(x + 10, y + 5, 22, h - 5), Color("#3E5C76"))
 			draw_rect(Rect2(x + 11, y + 6, 20, h - 6), Color("#2A384A"))
-			# Padlock pixel block
 			draw_rect(Rect2(x + 19, y + 17, 4, 3), Color("#8A95A6"))
 			draw_rect(Rect2(x + 18, y + 20, 6, 6), Color("#E09F3E"))
+		"platform":
+			draw_rect(Rect2(x, y, w, h), Color("#1D1328"))
+			draw_rect(Rect2(x, y + 27, w, h - 27), Color("#2A313D"))
+			draw_rect(Rect2(x, y + 27, w, 2), Color("#E09F3E"))
+			draw_rect(Rect2(x + 8, y + 4, 4, 23), Color("#6B3FA0"))
+			draw_rect(Rect2(x + 30, y + 4, 4, 23), Color("#6B3FA0"))
+		"mirror_hall":
+			draw_rect(Rect2(x, y, w, h), Color("#221530"))
+			draw_rect(Rect2(x + 6, y + 5, 13, 28), Color("#6B3FA0"))
+			draw_rect(Rect2(x + 7, y + 6, 11, 26), Color("#140C1C"))
+			draw_rect(Rect2(x + 23, y + 5, 13, 28), Color("#6B3FA0"))
+			draw_rect(Rect2(x + 24, y + 6, 11, 26), Color("#140C1C"))
+			# Calm reflection when tuned, false red ghost when detuned
+			var refl_col := Color("#FF3B4E") if active_false_parasite else Color("#D4A5FF")
+			draw_rect(Rect2(x + 11, y + 13, 4, 14), refl_col)
+			if active_false_parasite:
+				draw_rect(Rect2(x + 27, y + 11, 5, 16), Color("#FF3B4E"))
+		"mirror_whisper_anomaly":
+			var m_bg := Color("#2B0D1C") if intervention == "NONE" else Color("#18282B")
+			var m_col := Color("#FF3B4E") if intervention == "NONE" else Color("#39D98A")
+			draw_rect(Rect2(x, y, w, h), m_bg)
+			draw_rect(Rect2(x + 8, y + 4, 26, 30), m_col)
+			draw_rect(Rect2(x + 10, y + 6, 22, 26), Color("#12091A"))
+			draw_rect(Rect2(x + 16, y + 12, 4, 16), m_col)
+			if intervention == "NONE":
+				draw_rect(Rect2(x + 22, y + 10, 5, 18), Color("#D4A5FF"))
+				draw_rect(Rect2(x + 6, y + 18, 30, 2), Color("#FF3B4E"))
+		"wet_road":
+			draw_rect(Rect2(x, y, w, 14), Color("#2D1018"))
+			draw_rect(Rect2(x, y + 14, w, h - 14), Color("#181C24"))
+			for dy in range(16, h - 2, 7):
+				draw_rect(Rect2(x + 20, y + dy, 2, 4), Color("#E8ECF2"))
+		"crossroad":
+			draw_rect(Rect2(x, y, w, h), Color("#1A1E26"))
+			draw_rect(Rect2(x, y + 18, w, 8), Color("#2A313D"))
+			draw_rect(Rect2(x + 17, y, 8, h), Color("#2A313D"))
+			draw_rect(Rect2(x + 31, y + 4, 5, 11), Color("#10141D"))
+			draw_rect(Rect2(x + 32, y + 6, 3, 3), Color("#E09F3E"))
+		"brake_panic_anomaly":
+			var b_bg := Color("#330A12") if intervention == "NONE" else Color("#162624")
+			var b_col := Color("#FF3B4E") if intervention == "NONE" else Color("#39D98A")
+			draw_rect(Rect2(x, y, w, h), b_bg)
+			draw_rect(Rect2(x + 6, y + 10, 4, 26), b_col)
+			draw_rect(Rect2(x + 28, y + 8, 4, 28), b_col)
+			if intervention == "NONE":
+				draw_rect(Rect2(x + 14, y + 6, 14, 10), Color("#FF4D4D"))
+				draw_rect(Rect2(x + 3, y + 22, w - 6, 3), Color("#FF3B4E"))
+		"headlights":
+			draw_rect(Rect2(x, y, w, h), Color("#140B10"))
+			draw_rect(Rect2(x + 8, y + 16, 8, 6), Color("#F4C95D"))
+			draw_rect(Rect2(x + 26, y + 16, 8, 6), Color("#F4C95D"))
+			draw_rect(Rect2(x + 5, y + 22, 14, 14), Color("#473314"))
+			draw_rect(Rect2(x + 23, y + 22, 14, 14), Color("#473314"))
+
+	# Red parasite scanlines when false_anomaly is active (detuned)
+	if active_false_parasite:
+		draw_rect(Rect2(x + 2, y + 7, w - 4, 2), Color("#FF3B4E"))
+		draw_rect(Rect2(x + 5, y + 21, w - 10, 2), Color("#FF3B4E"))
+		draw_rect(Rect2(x + 3, y + 32, w - 8, 2), Color("#4A121C"))
+
+	# Burned tape overlay
+	if is_tape_burned:
+		draw_rect(Rect2(x, y + 12, w, 16), Color("#2B090E"))
+		draw_rect(Rect2(x + 4, y + 18, w - 8, 3), Color("#FF3B4E"))
 
 	# Intervention overlays
 	if intervention == "CUT":
@@ -293,11 +371,16 @@ func _draw_frame_thumbnail(r: Rect2i, fdata: Dictionary) -> void:
 		for sx in range(x + 2, x + w - 2, 6):
 			draw_rect(Rect2(sx, y + 19, 3, 2), Color("#39D98A"))
 	elif intervention == "PATCH":
-		draw_rect(Rect2(x + 6, y + 16, w - 12, 8), Color("#1B332C"))
-		draw_rect(Rect2(x + 8, y + 18, w - 16, 4), Color("#39D98A"))
-		draw_rect(Rect2(x + 19, y + 15, 4, 10), Color("#E09F3E"))
+		draw_rect(Rect2(x + 5, y + 15, w - 10, 10), Color("#142923"))
+		draw_rect(Rect2(x + 7, y + 17, w - 14, 6), Color("#39D98A"))
+		if patch_id == "warm_light":
+			draw_rect(Rect2(x + 18, y + 16, 6, 8), Color("#F4C95D"))
+		elif patch_id == "silence":
+			draw_rect(Rect2(x + 16, y + 19, 10, 2), Color("#D4A5FF"))
+		else:
+			draw_rect(Rect2(x + 18, y + 15, 6, 10), Color("#E09F3E"))
+			draw_rect(Rect2(x + 20, y + 17, 2, 6), Color("#0B1020"))
 
-	# Black cassette archive badge in top-left corner
 	if archived:
 		draw_rect(Rect2(x + 1, y + 1, 9, 9), Color("#140C1C"))
 		draw_rect(Rect2(x + 2, y + 2, 7, 7), Color("#D4A5FF"))

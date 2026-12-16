@@ -155,39 +155,39 @@ script = ExtResource("7_deck")
 [node name="UpperDeck" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=852881993]
 anchors_preset = 0
 offset_right = 270.0
-offset_bottom = 92.0
+offset_bottom = 85.0
 
 [node name="FreqButton" type="Button" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=218788496]
 custom_minimum_size = Vector2(28, 36)
 layout_mode = 0
 offset_left = 6.0
-offset_top = 6.0
+offset_top = 4.0
 offset_right = 34.0
-offset_bottom = 42.0
+offset_bottom = 40.0
 focus_mode = 0
 
 [node name="RewindButton" type="Button" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=814958545]
 custom_minimum_size = Vector2(28, 38)
 layout_mode = 0
 offset_left = 6.0
-offset_top = 48.0
+offset_top = 46.0
 offset_right = 34.0
-offset_bottom = 86.0
+offset_bottom = 84.0
 focus_mode = 0
 
 [node name="CassetteBayView" type="Control" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=1570847460]
 anchors_preset = 0
-offset_left = 38.0
-offset_top = 6.0
-offset_right = 131.0
-offset_bottom = 86.0
+offset_left = 37.0
+offset_top = 4.0
+offset_right = 147.0
+offset_bottom = 84.0
 script = ExtResource("8_cassette")
 
 [node name="CassetteLabel" type="Label" parent="SafeFrame/LowerTapeDeck/UpperDeck/CassetteBayView" unique_id=851327958]
 layout_mode = 0
-offset_left = 8.0
+offset_left = 5.0
 offset_top = 9.0
-offset_right = 85.0
+offset_right = 105.0
 offset_bottom = 21.0
 theme_override_colors/font_color = Color(0.0941176, 0.109804, 0.141176, 1)
 horizontal_alignment = 1
@@ -197,50 +197,50 @@ clip_text = true
 layout_mode = 0
 offset_left = 10.0
 offset_top = 68.0
-offset_right = 90.0
+offset_right = 106.0
 offset_bottom = 79.0
 clip_text = true
 
 [node name="OscilloscopeView" type="Control" parent="SafeFrame/LowerTapeDeck/UpperDeck" unique_id=1692176932]
 anchors_preset = 0
-offset_left = 135.0
-offset_top = 6.0
+offset_left = 150.0
+offset_top = 4.0
 offset_right = 264.0
-offset_bottom = 86.0
+offset_bottom = 84.0
 script = ExtResource("9_osc")
 
 [node name="OscTagLabel" type="Label" parent="SafeFrame/LowerTapeDeck/UpperDeck/OscilloscopeView" unique_id=1993492450]
 layout_mode = 0
-offset_left = 8.0
+offset_left = 7.0
 offset_top = 62.0
-offset_right = 121.0
+offset_right = 107.0
 offset_bottom = 74.0
 horizontal_alignment = 1
 clip_text = true
 
 [node name="TapeStripView" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=443765310]
 anchors_preset = 0
-offset_top = 93.0
+offset_top = 97.0
 offset_right = 270.0
-offset_bottom = 181.0
+offset_bottom = 183.0
 script = ExtResource("10_strip")
 
 [node name="TelemetryBar" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=836806912]
 anchors_preset = 0
-offset_top = 183.0
+offset_top = 184.0
 offset_right = 270.0
-offset_bottom = 197.0
+offset_bottom = 198.0
 
 [node name="FreqLabel" type="Label" parent="SafeFrame/LowerTapeDeck/TelemetryBar" unique_id=537859547]
 layout_mode = 0
 offset_left = 6.0
 offset_top = 2.0
-offset_right = 66.0
+offset_right = 74.0
 offset_bottom = 13.0
 
 [node name="StatusLabel" type="Label" parent="SafeFrame/LowerTapeDeck/TelemetryBar" unique_id=1426234753]
 layout_mode = 0
-offset_left = 66.0
+offset_left = 74.0
 offset_top = 2.0
 offset_right = 200.0
 offset_bottom = 13.0
@@ -257,7 +257,7 @@ horizontal_alignment = 2
 
 [node name="ActionRow" type="Control" parent="SafeFrame/LowerTapeDeck" unique_id=1084238878]
 anchors_preset = 0
-offset_top = 198.0
+offset_top = 199.0
 offset_right = 270.0
 offset_bottom = 238.0
 

@@ -10,9 +10,21 @@ enum State {
 	RESULT
 }
 
-const FREQ_PRESETS: Array[float] = [2.40, 3.17, 4.05]
+const PatchSelectorBarScript := preload("res://scripts/patch_selector_bar.gd")
+const FREQ_STEP_SHORT_KEYS: Array[String] = [
+	"FREQ_STEP_LOW_SHORT",
+	"FREQ_STEP_MID_SHORT",
+	"FREQ_STEP_HIGH_SHORT"
+]
+const FREQ_STEP_FULL_KEYS: Array[String] = [
+	"FREQ_STEP_LOW",
+	"FREQ_STEP_MID",
+	"FREQ_STEP_HIGH"
+]
+const FREQ_STEP_DELTA := 0.75
 const ACTION_SETTLE_SEC := 0.22
 const PLAY_STEP_SEC := 0.44
+const HEAT_BAR_RECT := Rect2i(6, 85, 258, 11)
 
 @onready var freq_button: Button = $UpperDeck/FreqButton
 @onready var rewind_button: Button = $UpperDeck/RewindButton
@@ -27,23 +39,34 @@ const PLAY_STEP_SEC := 0.44
 @onready var copy_button: Button = $ActionRow/CopyButton
 @onready var play_button: Button = $ActionRow/PlayButton
 
+var patch_selector: Control = null
+
 var current_state: State = State.LOADING_CASE
 var case_data: Dictionary = {}
 var runtime_frames: Array[Dictionary] = []
 var selected_frame_idx: int = 0
-var freq_index: int = 1
-var target_freq: float = 3.17
+var base_freq: float = 4.20
+var freq_step: int = 1
+var initial_freq_step: int = 1
+var target_freq_step: int = 1
 var total_duration_str: String = "03:00"
 
+var deck_paused: bool = false
+var _overheat_limit: float = 0.0
+var _heat_elapsed: float = 0.0
+var _overheat_active: bool = false
+var _is_burned: bool = false
+var _heat_blink_accum: float = 0.0
 var _state_tween: Tween = null
 
 
 func _ready() -> void:
+	_setup_patch_selector()
 	_apply_localized_button_captions()
 	freq_button.pressed.connect(_on_freq_pressed)
 	rewind_button.pressed.connect(_on_rewind_pressed)
 	cut_button.pressed.connect(func() -> void: _on_action_requested("CUT"))
-	patch_button.pressed.connect(func() -> void: _on_action_requested("PATCH"))
+	patch_button.pressed.connect(_on_patch_button_pressed)
 	copy_button.pressed.connect(func() -> void: _on_action_requested("COPY"))
 	play_button.pressed.connect(_on_play_pressed)
 
@@ -51,8 +74,18 @@ func _ready() -> void:
 	tape_strip.connect("strip_scrubbed", _on_strip_scrubbed)
 
 
+func _setup_patch_selector() -> void:
+	patch_selector = PatchSelectorBarScript.new()
+	patch_selector.position = Vector2(4, 130)
+	patch_selector.size = Vector2(262, 66)
+	patch_selector.z_index = 5
+	patch_selector.visible = false
+	patch_selector.connect("patch_selected", _on_patch_symbol_selected)
+	add_child(patch_selector)
+
+
 func _apply_localized_button_captions() -> void:
-	freq_button.text = tr("BTN_FREQ")
+	_update_freq_button_caption()
 	rewind_button.text = tr("BTN_REWIND")
 	cut_button.text = tr("ACT_CUT")
 	patch_button.text = tr("ACT_PATCH")
@@ -60,8 +93,15 @@ func _apply_localized_button_captions() -> void:
 	play_button.text = tr("ACT_PLAY")
 
 
-func load_case(data: Dictionary, clear_case_archive: bool = false) -> void:
+func set_deck_paused(paused: bool) -> void:
+	deck_paused = paused
+	if paused:
+		_hide_patch_selector()
+
+
+func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat: bool = false) -> void:
 	_kill_state_tween()
+	_hide_patch_selector()
 	current_state = State.LOADING_CASE
 	case_data = data.duplicate(true)
 
@@ -69,13 +109,17 @@ func load_case(data: Dictionary, clear_case_archive: bool = false) -> void:
 	if clear_case_archive:
 		_remove_case_from_black_tape(cid)
 
-	target_freq = float(case_data.get("target_rem_freq", 3.17))
+	base_freq = float(case_data.get("base_freq", 4.20))
+	initial_freq_step = clampi(int(case_data.get("initial_freq_step", 1)), 0, 2)
+	target_freq_step = clampi(int(case_data.get("target_freq_step", 1)), 0, 2)
+	freq_step = initial_freq_step
 	total_duration_str = String(case_data.get("total_duration", "03:00"))
-	freq_index = 1
-	for i in range(FREQ_PRESETS.size()):
-		if absf(FREQ_PRESETS[i] - target_freq) < 0.05:
-			freq_index = i
-			break
+
+	_overheat_limit = maxf(0.0, float(case_data.get("overheat_seconds", 0.0)))
+	if not preserve_heat:
+		_heat_elapsed = 0.0
+	_is_burned = false
+	_overheat_active = (_overheat_limit > 0.0)
 
 	runtime_frames.clear()
 	var raw_frames: Array = case_data.get("frames", [])
@@ -83,16 +127,67 @@ func load_case(data: Dictionary, clear_case_archive: bool = false) -> void:
 		var f: Dictionary = (raw_frames[i] as Dictionary).duplicate(true)
 		var fid := String(f.get("id", "f_" + str(i)))
 		f["intervention"] = "NONE"
+		f["patch_id"] = ""
 		f["archived"] = GameState.has_archived_signal(cid, fid)
 		f["seed"] = i + 1
 		runtime_frames.append(f)
 
 	selected_frame_idx = clampi(int(case_data.get("initial_frame_index", 0)), 0, max(0, runtime_frames.size() - 1))
-	cassette_bay.call("set_tape_label_key", String(case_data.get("tape_label_key", "")))
-	tape_strip.call("setup_frames", runtime_frames, selected_frame_idx)
 
+	var case_num := int(case_data.get("case_number", 1))
+	var visitor_key := String(case_data.get("visitor_name_key", ""))
+	cassette_bay.call("set_case_tape_label", case_num, visitor_key)
+	cassette_bay.call("set_burned", false)
+	oscilloscope.call("set_burned", false)
+	tape_strip.call("setup_frames", runtime_frames, selected_frame_idx, _is_freq_tuned())
+
+	_update_freq_button_caption()
 	_transition_to(State.SCRUBBING)
 	_refresh_all_views()
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not _overheat_active or deck_paused:
+		return
+	if current_state != State.SCRUBBING and current_state != State.APPLYING_ACTION:
+		return
+
+	_heat_elapsed = minf(_overheat_limit, _heat_elapsed + delta)
+	_heat_blink_accum += delta
+	queue_redraw()
+
+	if _heat_elapsed >= _overheat_limit:
+		_trigger_overheat_burn()
+
+
+func _trigger_overheat_burn() -> void:
+	_overheat_active = false
+	_is_burned = true
+	_kill_state_tween()
+	_hide_patch_selector()
+	_transition_to(State.RESULT)
+
+	cassette_bay.call("set_burned", true)
+	oscilloscope.call("set_burned", true)
+	oscilloscope.call("trigger_flash", "DENY")
+	tape_strip.call("set_burned", true)
+	_set_status_text("STATUS_TAPE_BURNED", Color("#FF3B4E"))
+	queue_redraw()
+
+	var outcomes: Dictionary = case_data.get("outcomes", {})
+	var outcome: Dictionary = outcomes.get("OVERHEAT", outcomes.get("UNTOUCHED", {})).duplicate(true)
+	outcome["result_id"] = "OVERHEAT"
+	outcome["applied_patch_id"] = ""
+	case_evaluated.emit(outcome)
+
+
+func _refund_uncommitted_patches() -> void:
+	for f in runtime_frames:
+		var pid := String(f.get("patch_id", ""))
+		if not pid.is_empty():
+			GameState.refund_patch(pid)
+			f["patch_id"] = ""
 
 
 func _remove_case_from_black_tape(cid: String) -> void:
@@ -111,38 +206,60 @@ func _remove_case_from_black_tape(cid: String) -> void:
 func _transition_to(next_state: State) -> void:
 	current_state = next_state
 	var can_edit := (current_state == State.SCRUBBING)
-	var is_playing := (current_state == State.PLAYING)
+	var is_busy := (current_state == State.PLAYING or current_state == State.APPLYING_ACTION or current_state == State.RESULT)
 
-	tape_strip.set("interaction_locked", is_playing or current_state == State.APPLYING_ACTION)
+	tape_strip.set("interaction_locked", is_busy)
 	cut_button.disabled = not can_edit
 	patch_button.disabled = not can_edit
 	copy_button.disabled = not can_edit
 	play_button.disabled = not can_edit
-	freq_button.disabled = is_playing or current_state == State.APPLYING_ACTION
-	rewind_button.disabled = is_playing or current_state == State.APPLYING_ACTION
+	freq_button.disabled = is_busy
+	rewind_button.disabled = not can_edit
 
-	if current_state == State.RESULT:
-		rewind_button.add_theme_color_override("font_color", Color("#E09F3E"))
-	else:
-		rewind_button.add_theme_color_override("font_color", Color("#E8ECF2"))
+
+func _get_current_freq() -> float:
+	return base_freq + float(freq_step - target_freq_step) * FREQ_STEP_DELTA
 
 
 func _is_freq_tuned() -> bool:
-	return absf(FREQ_PRESETS[freq_index] - target_freq) < 0.05
+	return freq_step == target_freq_step
+
+
+func _update_freq_button_caption() -> void:
+	if freq_button == null:
+		return
+	var step_short := tr(FREQ_STEP_SHORT_KEYS[clampi(freq_step, 0, 2)])
+	freq_button.text = GameState.tr_fmt("BTN_FREQ_STEP", {"step": step_short})
+	if not _is_freq_tuned():
+		freq_button.add_theme_color_override("font_color", Color("#E09F3E"))
+	elif initial_freq_step != target_freq_step:
+		freq_button.add_theme_color_override("font_color", Color("#39D98A"))
+	else:
+		freq_button.add_theme_color_override("font_color", Color("#E8ECF2"))
 
 
 func _on_freq_pressed() -> void:
-	if current_state != State.SCRUBBING and current_state != State.RESULT:
+	if deck_paused or current_state != State.SCRUBBING:
 		return
-	freq_index = (freq_index + 1) % FREQ_PRESETS.size()
+	_hide_patch_selector()
+	freq_step = (freq_step + 1) % 3
+	_update_freq_button_caption()
+	tape_strip.call("set_freq_tuned", _is_freq_tuned())
 	cassette_bay.call("advance_reels", 1)
-	_refresh_all_views()
+	_sync_oscilloscope_and_time()
+
+	var full_step := tr(FREQ_STEP_FULL_KEYS[freq_step])
+	if _is_freq_tuned():
+		_set_status_raw(GameState.tr_fmt("STATUS_FREQ_TUNED", {"step": full_step}), Color("#39D98A"))
+	else:
+		_set_status_raw(GameState.tr_fmt("STATUS_DETUNED", {"step": full_step}), Color("#E09F3E"))
 
 
 func _on_rewind_pressed() -> void:
-	if case_data.is_empty():
+	if deck_paused or current_state != State.SCRUBBING or case_data.is_empty():
 		return
-	load_case(case_data, true)
+	_refund_uncommitted_patches()
+	load_case(case_data, true, _overheat_limit > 0.0)
 	var reset_info := {
 		"is_reset": true,
 		"dialogue_key": String(case_data.get("intro_dialogue_key", "")),
@@ -153,24 +270,79 @@ func _on_rewind_pressed() -> void:
 
 
 func _on_strip_frame_selected(index: int) -> void:
+	_hide_patch_selector()
 	selected_frame_idx = clampi(index, 0, max(0, runtime_frames.size() - 1))
 	_refresh_all_views()
 
 
 func _on_strip_scrubbed(step_dir: int) -> void:
+	_hide_patch_selector()
 	cassette_bay.call("advance_reels", step_dir)
 
 
-func _on_action_requested(action_id: String) -> void:
-	if current_state != State.SCRUBBING or runtime_frames.is_empty():
+func _hide_patch_selector() -> void:
+	if patch_selector != null:
+		patch_selector.visible = false
+
+
+func _on_patch_button_pressed() -> void:
+	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
 		return
+	if patch_selector.visible:
+		_hide_patch_selector()
+		return
+	if GameState.get_total_patch_stock() <= 0:
+		oscilloscope.call("trigger_flash", "DENY")
+		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
+		return
+	patch_selector.call("refresh_stock")
+	patch_selector.visible = true
+
+
+func _on_patch_symbol_selected(patch_id: String) -> void:
+	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
+		return
+	var frame := runtime_frames[selected_frame_idx]
+	var prev_patch := String(frame.get("patch_id", ""))
+	if not prev_patch.is_empty():
+		GameState.refund_patch(prev_patch)
+		frame["patch_id"] = ""
+
+	if not GameState.consume_patch(patch_id):
+		oscilloscope.call("trigger_flash", "DENY")
+		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
+		return
+
+	_transition_to(State.APPLYING_ACTION)
+	frame["intervention"] = "PATCH"
+	frame["patch_id"] = patch_id
+	runtime_frames[selected_frame_idx] = frame
+	cassette_bay.call("advance_reels", 1)
+	oscilloscope.call("trigger_flash", "PATCH")
+	tape_strip.queue_redraw()
+	_sync_oscilloscope_and_time()
+
+	var p_name := tr(GameState.get_patch_name_key(patch_id))
+	_set_status_raw(GameState.tr_fmt("STATUS_ACTION_PATCH", {"patch": p_name}), Color("#39D98A"))
+	_return_to_scrubbing_after_delay()
+
+
+func _on_action_requested(action_id: String) -> void:
+	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
+		return
+	_hide_patch_selector()
 
 	var frame := runtime_frames[selected_frame_idx]
 	var cid := String(case_data.get("case_id", "test_case_01"))
 
 	if action_id == "COPY":
-		# Direct single-tap archive of selected frame's anomaly signal into player's black cassette
-		if not bool(frame.get("is_anomaly", false)):
+		var is_anom := bool(frame.get("is_anomaly", false))
+		var false_anom := bool(frame.get("false_anomaly", false))
+		if not _is_freq_tuned() and (is_anom or false_anom):
+			oscilloscope.call("trigger_flash", "DENY")
+			_set_status_text("STATUS_TUNE_FIRST", Color("#E09F3E"))
+			return
+		if not is_anom:
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_NO_ANOMALY_COPY", Color("#FF3B4E"))
 			return
@@ -189,20 +361,20 @@ func _on_action_requested(action_id: String) -> void:
 		_return_to_scrubbing_after_delay()
 		return
 
-	# CUT or PATCH intervention
+	# CUT intervention (refund any uncommitted patch on this frame first)
+	var prev_patch := String(frame.get("patch_id", ""))
+	if not prev_patch.is_empty():
+		GameState.refund_patch(prev_patch)
+		frame["patch_id"] = ""
+
 	_transition_to(State.APPLYING_ACTION)
-	frame["intervention"] = action_id
+	frame["intervention"] = "CUT"
 	runtime_frames[selected_frame_idx] = frame
 	cassette_bay.call("advance_reels", 1)
-	oscilloscope.call("trigger_flash", action_id)
+	oscilloscope.call("trigger_flash", "CUT")
 	tape_strip.queue_redraw()
 	_sync_oscilloscope_and_time()
-
-	if action_id == "CUT":
-		_set_status_text("STATUS_ACTION_CUT", Color("#E09F3E"))
-	else:
-		_set_status_text("STATUS_ACTION_PATCH", Color("#39D98A"))
-
+	_set_status_text("STATUS_ACTION_CUT", Color("#E09F3E"))
 	_return_to_scrubbing_after_delay()
 
 
@@ -211,13 +383,17 @@ func _return_to_scrubbing_after_delay() -> void:
 	_state_tween = create_tween()
 	_state_tween.tween_interval(ACTION_SETTLE_SEC)
 	_state_tween.tween_callback(func() -> void:
-		_transition_to(State.SCRUBBING)
+		if not _is_burned:
+			_transition_to(State.SCRUBBING)
 	)
 
 
 func _on_play_pressed() -> void:
-	if current_state != State.SCRUBBING or runtime_frames.is_empty():
+	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
 		return
+	_hide_patch_selector()
+	_overheat_active = false
+	queue_redraw()
 
 	_kill_state_tween()
 	_transition_to(State.PLAYING)
@@ -262,27 +438,38 @@ func _evaluate_case_outcome() -> Dictionary:
 			wrong_frame_edited = true
 
 	if wrong_frame_edited:
-		return outcomes.get("WRONG_FRAME", {}).duplicate(true)
+		var wf: Dictionary = outcomes.get("WRONG_FRAME", {}).duplicate(true)
+		wf["result_id"] = "WRONG_FRAME"
+		wf["applied_patch_id"] = ""
+		return wf
 
 	if anomaly_idx == -1:
-		return outcomes.get("UNTOUCHED", {}).duplicate(true)
+		var ut: Dictionary = outcomes.get("UNTOUCHED", {}).duplicate(true)
+		ut["result_id"] = "UNTOUCHED"
+		ut["applied_patch_id"] = ""
+		return ut
 
 	var target_frame := runtime_frames[anomaly_idx]
 	var action := String(target_frame.get("intervention", "NONE"))
+	var patch_id := String(target_frame.get("patch_id", ""))
 	var archived := bool(target_frame.get("archived", false))
 
+	var chosen_key := "UNTOUCHED"
 	if archived and action == "PATCH" and outcomes.has("COPY_PATCH"):
-		return outcomes["COPY_PATCH"].duplicate(true)
-	if archived and action == "CUT" and outcomes.has("COPY_CUT"):
-		return outcomes["COPY_CUT"].duplicate(true)
-	if action == "PATCH" and outcomes.has("PATCH"):
-		return outcomes["PATCH"].duplicate(true)
-	if action == "CUT" and outcomes.has("CUT"):
-		return outcomes["CUT"].duplicate(true)
-	if archived and action == "NONE" and outcomes.has("COPY"):
-		return outcomes["COPY"].duplicate(true)
+		chosen_key = "COPY_PATCH"
+	elif archived and action == "CUT" and outcomes.has("COPY_CUT"):
+		chosen_key = "COPY_CUT"
+	elif action == "PATCH" and outcomes.has("PATCH"):
+		chosen_key = "PATCH"
+	elif action == "CUT" and outcomes.has("CUT"):
+		chosen_key = "CUT"
+	elif archived and action == "NONE" and outcomes.has("COPY"):
+		chosen_key = "COPY"
 
-	return outcomes.get("UNTOUCHED", {}).duplicate(true)
+	var res: Dictionary = outcomes.get(chosen_key, {}).duplicate(true)
+	res["result_id"] = chosen_key
+	res["applied_patch_id"] = patch_id
+	return res
 
 
 func _refresh_all_views() -> void:
@@ -291,13 +478,20 @@ func _refresh_all_views() -> void:
 		return
 	var frame := runtime_frames[selected_frame_idx]
 	var interv := String(frame.get("intervention", "NONE"))
+	var patch_id := String(frame.get("patch_id", ""))
 	var is_anom := bool(frame.get("is_anomaly", false))
+	var false_anom := bool(frame.get("false_anomaly", false))
 	var archived := bool(frame.get("archived", false))
 
-	if not _is_freq_tuned():
-		_set_status_text("STATUS_DETUNED", Color("#E09F3E"))
+	if _is_burned:
+		_set_status_text("STATUS_TAPE_BURNED", Color("#FF3B4E"))
+	elif not _is_freq_tuned():
+		var full_step := tr(FREQ_STEP_FULL_KEYS[freq_step])
+		var col := Color("#FF3B4E") if (is_anom or false_anom) else Color("#E09F3E")
+		_set_status_raw(GameState.tr_fmt("STATUS_DETUNED", {"step": full_step}), col)
 	elif interv == "PATCH":
-		_set_status_text("STATUS_ACTION_PATCH", Color("#39D98A"))
+		var p_name := tr(GameState.get_patch_name_key(patch_id))
+		_set_status_raw(GameState.tr_fmt("STATUS_ACTION_PATCH", {"patch": p_name}), Color("#39D98A"))
 	elif interv == "CUT":
 		_set_status_text("STATUS_ACTION_CUT", Color("#E09F3E"))
 	elif is_anom and archived:
@@ -309,7 +503,7 @@ func _refresh_all_views() -> void:
 
 
 func _sync_oscilloscope_and_time() -> void:
-	var freq_str := "%.2f" % FREQ_PRESETS[freq_index]
+	var freq_str := "%.2f" % _get_current_freq()
 	freq_label.text = GameState.tr_fmt("HUD_REM_FREQ", {"freq": freq_str})
 
 	if runtime_frames.is_empty():
@@ -328,7 +522,11 @@ func _sync_oscilloscope_and_time() -> void:
 
 
 func _set_status_text(key: String, col: Color) -> void:
-	status_label.text = tr(key)
+	_set_status_raw(tr(key), col)
+
+
+func _set_status_raw(txt: String, col: Color) -> void:
+	status_label.text = txt
 	status_label.add_theme_color_override("font_color", col)
 
 
@@ -340,11 +538,55 @@ func _kill_state_tween() -> void:
 func _draw() -> void:
 	var w := int(size.x)
 	var h := int(size.y)
-	# Metallic lower deck chassis background (270x240)
 	draw_rect(Rect2(0, 0, w, h), Color("#181C24"))
 	draw_rect(Rect2(0, 0, w, 2), Color("#475263"))
 	draw_rect(Rect2(0, 2, w, 1), Color("#0B1020"))
-	# Corner rivets
-	for pt in [Vector2i(3, 5), Vector2i(w - 6, 5), Vector2i(3, 90), Vector2i(w - 6, 90)]:
+	for pt in [Vector2i(3, 5), Vector2i(w - 6, 5), Vector2i(3, 83), Vector2i(w - 6, 83)]:
 		draw_rect(Rect2(pt.x, pt.y, 3, 3), Color("#475263"))
 		draw_rect(Rect2(pt.x + 1, pt.y + 1, 1, 1), Color("#0B1020"))
+
+	if _overheat_limit > 0.0:
+		_draw_overheat_bar()
+
+
+func _draw_overheat_bar() -> void:
+	var rx := HEAT_BAR_RECT.position.x
+	var ry := HEAT_BAR_RECT.position.y
+	var rw := HEAT_BAR_RECT.size.x
+	var rh := HEAT_BAR_RECT.size.y
+
+	var ratio := clampf(_heat_elapsed / _overheat_limit, 0.0, 1.0)
+	var remaining := maxi(0, ceili(_overheat_limit - _heat_elapsed))
+	var urgent := (remaining <= 8 and _overheat_active)
+	var blink_on := (fmod(_heat_blink_accum, 0.4) < 0.2)
+
+	var border_col := Color("#475263")
+	if _is_burned or (urgent and blink_on):
+		border_col = Color("#FF3B4E")
+	elif ratio >= 0.60:
+		border_col = Color("#E09F3E")
+
+	draw_rect(Rect2(rx, ry, rw, rh), border_col)
+	draw_rect(Rect2(rx + 1, ry + 1, rw - 2, rh - 2), Color("#12080B"))
+
+	var inner_w := rw - 2
+	var fill_w := roundi(float(inner_w) * ratio)
+	if fill_w > 0:
+		var fill_col := Color("#E09F3E")
+		if _is_burned or ratio >= 0.75:
+			fill_col = Color("#FF3B4E")
+		elif ratio >= 0.45:
+			fill_col = Color("#FF4D4D")
+		draw_rect(Rect2(rx + 1, ry + 1, fill_w, rh - 2), fill_col)
+		for sx in range(rx + 5, rx + 1 + fill_w, 6):
+			draw_rect(Rect2(sx, ry + 1, 1, rh - 2), Color("#1A090D"))
+
+	var font := ThemeDB.get_default_theme().default_font
+	var fsize := ThemeDB.get_default_theme().default_font_size
+	if font != null:
+		var txt := tr("HUD_OVERHEAT_BURNED") if _is_burned else GameState.tr_fmt("HUD_OVERHEAT_BAR", {"sec": str(remaining)})
+		var tw := int(font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x)
+		var tx := rx + int((rw - tw) / 2)
+		draw_rect(Rect2(tx - 3, ry + 1, tw + 6, rh - 2), Color(0.06, 0.03, 0.05, 0.78))
+		var tcol := Color("#FF3B4E") if _is_burned else Color("#E8ECF2")
+		draw_string(font, Vector2(tx, ry + 9), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tcol)
