@@ -14,6 +14,7 @@ var selected_index: int = 0
 var interaction_locked: bool = false
 var is_freq_tuned: bool = true
 var is_tape_burned: bool = false
+var is_head_foggy: bool = false
 
 var _scroll_px: float = 0.0
 var _is_dragging: bool = false
@@ -32,6 +33,7 @@ func setup_frames(new_frames: Array[Dictionary], initial_idx: int = 0, freq_tune
 	frames = new_frames
 	is_freq_tuned = freq_tuned
 	is_tape_burned = false
+	is_head_foggy = false
 	selected_index = clampi(initial_idx, 0, max(0, frames.size() - 1))
 	_kill_snap_tween()
 	_scroll_px = float(selected_index * STRIDE)
@@ -45,6 +47,11 @@ func set_freq_tuned(tuned: bool) -> void:
 
 func set_burned(burned: bool) -> void:
 	is_tape_burned = burned
+	queue_redraw()
+
+
+func set_head_foggy(foggy: bool) -> void:
+	is_head_foggy = foggy
 	queue_redraw()
 
 
@@ -200,12 +207,17 @@ func _draw() -> void:
 		var is_anom := bool(fdata.get("is_anomaly", false))
 		var false_anom := bool(fdata.get("false_anomaly", false))
 		var active_false_parasite := (false_anom and not is_freq_tuned and intervention == "NONE")
+		var foggy_masked := (is_head_foggy and intervention == "NONE" and not is_tape_burned)
 		var shows_red := ((is_anom and intervention == "NONE") or active_false_parasite)
+		if foggy_masked:
+			shows_red = false
 		var archived := bool(fdata.get("archived", false))
 
 		var border_col := Color("#8A95A6")
 		if is_tape_burned:
 			border_col = Color("#FF3B4E")
+		elif foggy_masked:
+			border_col = Color("#8C621F")
 		elif intervention == "PATCH" or intervention == "CUT":
 			border_col = Color("#39D98A")
 		elif shows_red and not archived:
@@ -227,6 +239,8 @@ func _draw() -> void:
 			var text_col := Color("#E8ECF2")
 			if is_tape_burned:
 				text_col = Color("#FF3B4E")
+			elif foggy_masked:
+				text_col = Color("#F4C95D") if is_sel else Color("#8C621F")
 			elif intervention == "PATCH" or intervention == "CUT":
 				text_col = Color("#39D98A")
 			elif shows_red:
@@ -352,12 +366,77 @@ func _draw_frame_thumbnail(r: Rect2i, fdata: Dictionary, active_false_parasite: 
 			draw_rect(Rect2(x + 26, y + 16, 8, 6), Color("#F4C95D"))
 			draw_rect(Rect2(x + 5, y + 22, 14, 14), Color("#473314"))
 			draw_rect(Rect2(x + 23, y + 22, 14, 14), Color("#473314"))
+		"clock_shop":
+			draw_rect(Rect2(x, y, w, h), Color("#1C150C"))
+			draw_rect(Rect2(x + 3, y + 3, w - 6, h - 10), Color("#5C4326"))
+			draw_rect(Rect2(x + 5, y + 5, w - 10, h - 14), Color("#120D08"))
+			draw_rect(Rect2(x + 5, y + 22, w - 10, 2), Color("#3D2B17"))
+			draw_rect(Rect2(x + 8, y + 9, 9, 9), Color("#E09F3E"))
+			draw_rect(Rect2(x + 10, y + 11, 5, 5), Color("#F4C95D"))
+			draw_rect(Rect2(x + 12, y + 11, 1, 3), Color("#120D08"))
+			draw_rect(Rect2(x + 23, y + 7, 11, 11), Color("#E09F3E"))
+			draw_rect(Rect2(x + 25, y + 9, 7, 7), Color("#F4C95D"))
+			draw_rect(Rect2(x + 28, y + 10, 1, 3), Color("#120D08"))
+			draw_rect(Rect2(x + 28, y + 12, 3, 1), Color("#120D08"))
+			draw_rect(Rect2(x + 14, y + 24, 14, 5), Color("#8C621F"))
+		"watch_bench":
+			draw_rect(Rect2(x, y, w, h), Color("#1E170E"))
+			draw_rect(Rect2(x, y + 24, w, h - 24), Color("#5C4326"))
+			draw_rect(Rect2(x, y + 24, w, 2), Color("#8C621F"))
+			draw_rect(Rect2(x + 6, y + 8, 2, 16), Color("#475263"))
+			draw_rect(Rect2(x + 6, y + 8, 9, 2), Color("#475263"))
+			draw_rect(Rect2(x + 11, y + 10, 8, 4), Color("#E09F3E"))
+			draw_rect(Rect2(x + 10, y + 14, 10, 10), Color("#473314"))
+			draw_rect(Rect2(x + 12, y + 20, 6, 4), Color("#F4C95D"))
+			draw_rect(Rect2(x + 25, y + 20, 8, 4), Color("#C9D1DC"))
+			draw_rect(Rect2(x + 27, y + 21, 4, 2), Color("#F4C95D"))
+		"old_radio":
+			draw_rect(Rect2(x, y, w, h), Color("#19140E"))
+			draw_rect(Rect2(x, y + 29, w, h - 29), Color("#2A1E12"))
+			draw_rect(Rect2(x + 7, y + 9, 28, 20), Color("#5C4326"))
+			draw_rect(Rect2(x + 9, y + 11, 24, 16), Color("#3D2B17"))
+			for gy in range(13, 25, 3):
+				draw_rect(Rect2(x + 11, y + gy, 9, 2), Color("#120D08"))
+			draw_rect(Rect2(x + 23, y + 12, 8, 6), Color("#F4C95D"))
+			draw_rect(Rect2(x + 26, y + 12, 1, 6), Color("#E09F3E"))
+			draw_rect(Rect2(x + 23, y + 21, 3, 3), Color("#C9D1DC"))
+			draw_rect(Rect2(x + 28, y + 21, 3, 3), Color("#C9D1DC"))
+		"broken_clock_anomaly":
+			var c_bg := Color("#2B0D12") if intervention == "NONE" else Color("#162620")
+			var c_col := Color("#FF3B4E") if intervention == "NONE" else Color("#39D98A")
+			draw_rect(Rect2(x, y, w, h), c_bg)
+			draw_rect(Rect2(x + 13, y + 3, 16, 34), Color("#3D2B17"))
+			draw_rect(Rect2(x + 15, y + 5, 12, 10), c_col)
+			draw_rect(Rect2(x + 17, y + 7, 8, 6), Color("#120D08"))
+			draw_rect(Rect2(x + 20, y + 8, 2, 3), Color("#F4C95D"))
+			draw_rect(Rect2(x + 16, y + 18, 10, 15), Color("#120D08"))
+			draw_rect(Rect2(x + 20, y + 19, 2, 9), c_col)
+			draw_rect(Rect2(x + 18, y + 27, 6, 4), c_col)
+			if intervention == "NONE":
+				draw_rect(Rect2(x + 5, y + 14, 10, 2), Color("#FF3B4E"))
+				draw_rect(Rect2(x + 27, y + 24, 10, 2), Color("#FF3B4E"))
+		"amber_doorway":
+			draw_rect(Rect2(x, y, w, h), Color("#1F160C"))
+			draw_rect(Rect2(x + 10, y + 4, 22, h - 4), Color("#5C4326"))
+			draw_rect(Rect2(x + 12, y + 6, 18, h - 6), Color("#E09F3E"))
+			draw_rect(Rect2(x + 15, y + 9, 12, h - 11), Color("#F4C95D"))
+			draw_rect(Rect2(x + 17, y + 28, 8, h - 28), Color("#3D2B17"))
 
 	# Red parasite scanlines when false_anomaly is active (detuned)
 	if active_false_parasite:
 		draw_rect(Rect2(x + 2, y + 7, w - 4, 2), Color("#FF3B4E"))
 		draw_rect(Rect2(x + 5, y + 21, w - 10, 2), Color("#FF3B4E"))
 		draw_rect(Rect2(x + 3, y + 32, w - 8, 2), Color("#4A121C"))
+
+	# Amber fog veil when read head is dirty (masks anomaly vs normal frames)
+	if is_head_foggy and intervention == "NONE":
+		draw_rect(Rect2(x, y, w, h), Color(0.11, 0.08, 0.04, 0.78))
+		var fseed := int(fdata.get("seed", 1))
+		for hy in range(2, h - 2, 6):
+			var shift := ((hy + fseed * 5) % 9)
+			var band_col := Color("#473314") if ((hy / 6) % 2 == 0) else Color("#8C621F")
+			draw_rect(Rect2(x + shift, y + hy, w - 10, 2), band_col)
+			draw_rect(Rect2(x + ((shift + 13) % 14), y + hy + 3, w - 16, 1), Color("#473314"))
 
 	# Burned tape overlay
 	if is_tape_burned:

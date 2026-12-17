@@ -102,6 +102,8 @@ func _draw() -> void:
 		_draw_kerem_graybox()
 	elif visitor_style == "selin":
 		_draw_selin_graybox()
+	elif visitor_style == "murat":
+		_draw_murat_graybox()
 	else:
 		_draw_visitor_graybox()
 
@@ -258,6 +260,98 @@ func _draw_selin_graybox() -> void:
 		draw_rect(Rect2(cx - 5, eye_y + 1, 2, 2), hair_dark)
 		draw_rect(Rect2(cx + 3, eye_y + 1, 2, 2), hair_dark)
 		draw_rect(Rect2(cx - 2, by + 39, 4, 1), lip_col)
+
+	_draw_counter_cassette(cx, skin_col, skin_shadow, coat_main, coat_shadow, outline)
+
+
+func _draw_murat_graybox() -> void:
+	var cx := 135
+	var by := 33 + _breath_offset
+	var outline := Color("#16100A")
+	var coat_shadow := Color("#3D2B17").lerp(dark_color, 0.22)
+	var coat_main := Color("#5C4326").lerp(mid_color, 0.18)
+	var coat_light := Color("#7D5C37").lerp(rain_color, 0.20)
+	var vest_col := Color("#33261A")
+	var shirt_col := Color("#C9BFA8")
+	var hair_dark := Color("#1C1816")
+	var hair_main := Color("#302824")
+	var hair_silver := Color("#9EA6B2")
+	var skin_col := Color("#D3AE90")
+	var skin_shadow := Color("#9E775C")
+	var lip_col := Color("#8A5A52")
+
+	# Warm brown tweed coat shoulders, lapels & vest
+	draw_rect(Rect2(cx - 21, by + 51, 42, 6), outline)
+	draw_rect(Rect2(cx - 27, by + 57, 54, 34), outline)
+	draw_rect(Rect2(cx - 20, by + 52, 40, 6), coat_main)
+	draw_rect(Rect2(cx - 26, by + 58, 52, 32), coat_main)
+	draw_rect(Rect2(cx - 25, by + 57, 9, 1), coat_light)
+	draw_rect(Rect2(cx + 16, by + 57, 9, 1), coat_light)
+	draw_rect(Rect2(cx - 16, by + 64, 2, 26), coat_shadow)
+	draw_rect(Rect2(cx + 14, by + 64, 2, 26), coat_shadow)
+
+	# Tweed lapels, dark vest & shirt collar
+	draw_rect(Rect2(cx - 9, by + 52, 4, 18), coat_light)
+	draw_rect(Rect2(cx + 5, by + 52, 4, 18), coat_light)
+	draw_rect(Rect2(cx - 6, by + 52, 12, 34), vest_col)
+	draw_rect(Rect2(cx - 4, by + 51, 8, 9), shirt_col)
+	draw_rect(Rect2(cx - 1, by + 59, 2, 27), coat_shadow)
+	# Subtle amber watch-chain accent on vest
+	draw_rect(Rect2(cx - 5, by + 72, 2, 1), Color("#E09F3E"))
+	draw_rect(Rect2(cx - 3, by + 73, 2, 1), Color("#E09F3E"))
+
+	# Neck & weathered watchmaker face
+	draw_rect(Rect2(cx - 4, by + 44, 8, 8), skin_shadow)
+	draw_rect(Rect2(cx - 9, by + 18, 18, 22), skin_col)
+	draw_rect(Rect2(cx - 7, by + 40, 14, 4), skin_col)
+	draw_rect(Rect2(cx - 4, by + 44, 8, 2), skin_shadow)
+	draw_rect(Rect2(cx - 9, by + 18, 18, 2), skin_shadow)
+
+	# Silver-streaked dark combed hair
+	draw_rect(Rect2(cx - 10, by + 11, 20, 7), hair_dark)
+	draw_rect(Rect2(cx - 9, by + 12, 18, 5), hair_main)
+	draw_rect(Rect2(cx - 7, by + 13, 5, 1), hair_silver)
+	draw_rect(Rect2(cx - 11, by + 17, 3, 12), hair_dark)
+	draw_rect(Rect2(cx + 8, by + 17, 3, 12), hair_dark)
+	draw_rect(Rect2(cx - 10, by + 20, 2, 6), hair_silver)
+	draw_rect(Rect2(cx + 8, by + 20, 2, 6), hair_silver)
+
+	# Brows & mood-driven eyes
+	var eye_y := by + 27
+	draw_rect(Rect2(cx - 6, eye_y - 2, 4, 1), hair_dark)
+	draw_rect(Rect2(cx + 2, eye_y - 2, 4, 1), hair_dark)
+	if visitor_mood == "relieved":
+		draw_rect(Rect2(cx - 6, eye_y + 1, 4, 1), hair_dark)
+		draw_rect(Rect2(cx + 2, eye_y + 1, 4, 1), hair_dark)
+	elif visitor_mood == "hollow":
+		draw_rect(Rect2(cx - 6, eye_y, 4, 3), hair_dark)
+		draw_rect(Rect2(cx + 2, eye_y, 4, 3), hair_dark)
+	else:
+		draw_rect(Rect2(cx - 6, eye_y, 4, 3), Color("#E8ECF2"))
+		draw_rect(Rect2(cx + 2, eye_y, 4, 3), Color("#E8ECF2"))
+		draw_rect(Rect2(cx - 5, eye_y + 1, 2, 2), hair_dark)
+		draw_rect(Rect2(cx + 3, eye_y + 1, 2, 2), hair_dark)
+		draw_rect(Rect2(cx - 6, eye_y + 3, 4, 1), skin_shadow)
+		draw_rect(Rect2(cx + 2, eye_y + 3, 4, 1), skin_shadow)
+
+	# Nose & neat silver-touched mustache
+	draw_rect(Rect2(cx, by + 31, 1, 3), skin_shadow)
+	draw_rect(Rect2(cx - 5, by + 35, 10, 2), hair_dark)
+	draw_rect(Rect2(cx - 4, by + 35, 8, 1), hair_main)
+	draw_rect(Rect2(cx - 5, by + 36, 2, 1), hair_silver)
+	draw_rect(Rect2(cx + 3, by + 36, 2, 1), hair_silver)
+
+	# Mood-driven mouth under mustache
+	if visitor_mood == "relieved":
+		draw_rect(Rect2(cx - 2, by + 39, 4, 1), Color("#9E6B64"))
+		draw_rect(Rect2(cx - 3, by + 38, 1, 1), Color("#9E6B64"))
+		draw_rect(Rect2(cx + 2, by + 38, 1, 1), Color("#9E6B64"))
+	elif visitor_mood == "hollow":
+		draw_rect(Rect2(cx - 2, by + 39, 4, 1), skin_shadow)
+	else:
+		draw_rect(Rect2(cx - 2, by + 39, 4, 1), lip_col)
+		draw_rect(Rect2(cx - 3, by + 40, 1, 1), skin_shadow)
+		draw_rect(Rect2(cx + 2, by + 40, 1, 1), skin_shadow)
 
 	_draw_counter_cassette(cx, skin_col, skin_shadow, coat_main, coat_shadow, outline)
 

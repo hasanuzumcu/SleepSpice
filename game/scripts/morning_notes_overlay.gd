@@ -3,10 +3,11 @@ extends Control
 signal retry_night_requested()
 
 const CARD_RECT := Rect2i(10, 22, 250, 438)
-const ROW_START_Y := 70
-const ROW_STRIDE := 88
-const ROW_HEIGHT := 82
-const ARCHIVE_BOX_RECT := Rect2i(18, 336, 234, 52)
+const MAX_ROWS := 4
+const ROW_START_Y := 62
+const ROW_STRIDE := 68
+const ROW_HEIGHT := 64
+const ARCHIVE_BOX_RECT := Rect2i(18, 336, 234, 50)
 
 var title_label: Label
 var subtitle_label: Label
@@ -17,7 +18,7 @@ var retry_button: Button
 var _row_headers: Array[Label] = []
 var _row_badges: Array[Label] = []
 var _row_notes: Array[Label] = []
-var _row_colors: Array[Color] = [Color("#475263"), Color("#475263"), Color("#475263")]
+var _row_colors: Array[Color] = [Color("#475263"), Color("#475263"), Color("#475263"), Color("#475263")]
 var _archive_count: int = 0
 
 
@@ -29,7 +30,7 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	title_label = Label.new()
-	title_label.position = Vector2(18, 32)
+	title_label.position = Vector2(18, 29)
 	title_label.size = Vector2(234, 12)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.text = tr("MORNING_TITLE")
@@ -37,17 +38,17 @@ func _build_ui() -> void:
 	add_child(title_label)
 
 	subtitle_label = Label.new()
-	subtitle_label.position = Vector2(18, 46)
+	subtitle_label.position = Vector2(18, 42)
 	subtitle_label.size = Vector2(234, 12)
 	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle_label.add_theme_color_override("font_color", Color("#8A95A6"))
 	add_child(subtitle_label)
 
-	for i in range(3):
+	for i in range(MAX_ROWS):
 		var ry := ROW_START_Y + i * ROW_STRIDE
 
 		var hdr := Label.new()
-		hdr.position = Vector2(24, ry + 6)
+		hdr.position = Vector2(24, ry + 4)
 		hdr.size = Vector2(96, 12)
 		hdr.clip_text = true
 		hdr.add_theme_color_override("font_color", Color("#E8ECF2"))
@@ -55,7 +56,7 @@ func _build_ui() -> void:
 		_row_headers.append(hdr)
 
 		var badge := Label.new()
-		badge.position = Vector2(104, ry + 6)
+		badge.position = Vector2(104, ry + 4)
 		badge.size = Vector2(142, 12)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		badge.clip_text = true
@@ -63,8 +64,8 @@ func _build_ui() -> void:
 		_row_badges.append(badge)
 
 		var note := Label.new()
-		note.position = Vector2(24, ry + 26)
-		note.size = Vector2(222, 50)
+		note.position = Vector2(24, ry + 21)
+		note.size = Vector2(222, 40)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.clip_text = true
 		note.add_theme_constant_override("line_spacing", 1)
@@ -73,13 +74,13 @@ func _build_ui() -> void:
 		_row_notes.append(note)
 
 	archive_title_label = Label.new()
-	archive_title_label.position = Vector2(24, ARCHIVE_BOX_RECT.position.y + 7)
+	archive_title_label.position = Vector2(24, 342)
 	archive_title_label.size = Vector2(222, 12)
 	archive_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(archive_title_label)
 
 	archive_note_label = Label.new()
-	archive_note_label.position = Vector2(24, ARCHIVE_BOX_RECT.position.y + 22)
+	archive_note_label.position = Vector2(24, 356)
 	archive_note_label.size = Vector2(222, 26)
 	archive_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	archive_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -87,7 +88,7 @@ func _build_ui() -> void:
 	add_child(archive_note_label)
 
 	retry_button = Button.new()
-	retry_button.position = Vector2(22, 400)
+	retry_button.position = Vector2(22, 396)
 	retry_button.size = Vector2(226, 42)
 	retry_button.custom_minimum_size = Vector2(226, 42)
 	retry_button.focus_mode = Control.FOCUS_NONE
@@ -106,7 +107,7 @@ func show_summary(night_num: int, results: Array[Dictionary], archive_total: int
 	title_label.text = tr("MORNING_TITLE")
 	subtitle_label.text = GameState.tr_fmt("MORNING_SUBTITLE", {"night": str(night_num)})
 
-	for i in range(3):
+	for i in range(MAX_ROWS):
 		if i < results.size():
 			var entry := results[i]
 			var cnum := "%02d" % int(entry.get("case_number", i + 1))
@@ -178,16 +179,16 @@ func _draw() -> void:
 	draw_rect(Rect2(x + 3, y + 3, w - 6, h - 6), Color("#475263"))
 	draw_rect(Rect2(x + 4, y + 4, w - 8, h - 8), Color("#10141D"))
 	draw_rect(Rect2(x + 4, y + 4, w - 8, 3), Color("#F4C95D"))
-	draw_rect(Rect2(x + 12, 63, w - 24, 1), Color("#2A313D"))
+	draw_rect(Rect2(x + 12, 57, w - 24, 1), Color("#2A313D"))
 
-	# 3 visitor outcome cards
-	for i in range(3):
+	# Visitor outcome cards
+	for i in range(MAX_ROWS):
 		var ry := ROW_START_Y + i * ROW_STRIDE
 		var bcol := _row_colors[i]
 		draw_rect(Rect2(18, ry, 234, ROW_HEIGHT), Color("#2A313D"))
 		draw_rect(Rect2(19, ry + 1, 232, ROW_HEIGHT - 2), Color("#151A24"))
 		draw_rect(Rect2(19, ry + 1, 3, ROW_HEIGHT - 2), bcol)
-		draw_rect(Rect2(24, ry + 21, 222, 1), Color("#252D3B"))
+		draw_rect(Rect2(24, ry + 18, 222, 1), Color("#252D3B"))
 
 	# Black cassette archive summary box
 	var ab_border := Color("#D4A5FF") if _archive_count > 0 else Color("#475263")

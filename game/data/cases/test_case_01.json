@@ -17,7 +17,11 @@
 	"initial_frame_index": 0,
 	"action_minigames": {
 		"PATCH": "splice_wires",
-		"CUT": "precision_cut"
+		"CUT": "precision_cut",
+		"COPY": {
+			"minigame_id": "memory_tones",
+			"sequence_length": 3
+		}
 	},
 	"frames": [
 		{

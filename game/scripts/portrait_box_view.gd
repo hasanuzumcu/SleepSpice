@@ -66,6 +66,8 @@ func _draw() -> void:
 		_draw_kerem_portrait(w, h)
 	elif visitor_style == "selin":
 		_draw_selin_portrait(w, h)
+	elif visitor_style == "murat":
+		_draw_murat_portrait(w, h)
 	else:
 		_draw_leyla_portrait_placeholder(w, h)
 
@@ -136,6 +138,76 @@ func _draw_selin_portrait(_w: int, h: int) -> void:
 		draw_rect(Rect2(cx - 4, 20, 2, 2), hair_dark)
 		draw_rect(Rect2(cx + 3, 20, 2, 2), hair_dark)
 	draw_rect(Rect2(cx - 1, 27, 3, 1), shadow if mood == "hollow" else lip_col)
+
+
+func _draw_murat_portrait(_w: int, h: int) -> void:
+	var cx := 18
+	var coat := Color("#5C4326").lerp(bg_color, 0.18)
+	var coat_shadow := Color("#3D2B17")
+	var coat_light := Color("#7D5C37")
+	var vest_col := Color("#33261A")
+	var shirt_col := Color("#C9BFA8")
+	var hair_dark := Color("#1C1816")
+	var hair_main := Color("#302824")
+	var hair_silver := Color("#9EA6B2")
+	var skin := Color("#D3AE90")
+	var shadow := Color("#9E775C")
+	var lip_col := Color("#8A5A52")
+
+	# Tweed coat shoulders, lapels, vest & pocket-watch chain
+	draw_rect(Rect2(cx - 13, 35, 26, h - 36), coat)
+	draw_rect(Rect2(cx - 13, 35, 26, 2), coat_light)
+	draw_rect(Rect2(cx - 5, 35, 10, h - 36), vest_col)
+	draw_rect(Rect2(cx - 3, 34, 6, 5), shirt_col)
+	draw_rect(Rect2(cx - 6, 35, 2, 10), coat_shadow)
+	draw_rect(Rect2(cx + 4, 35, 2, 10), coat_shadow)
+	draw_rect(Rect2(cx - 4, 42, 2, 1), Color("#E09F3E"))
+
+	# Neck & face
+	draw_rect(Rect2(cx - 3, 30, 6, 5), shadow)
+	draw_rect(Rect2(cx - 7, 13, 14, 16), skin)
+	draw_rect(Rect2(cx - 5, 29, 10, 2), skin)
+	draw_rect(Rect2(cx - 7, 13, 14, 2), shadow)
+
+	# Silver-streaked dark hair
+	draw_rect(Rect2(cx - 8, 8, 16, 6), hair_dark)
+	draw_rect(Rect2(cx - 7, 9, 14, 4), hair_main)
+	draw_rect(Rect2(cx - 5, 10, 4, 1), hair_silver)
+	draw_rect(Rect2(cx - 8, 13, 2, 9), hair_dark)
+	draw_rect(Rect2(cx + 6, 13, 2, 9), hair_dark)
+	draw_rect(Rect2(cx - 8, 15, 2, 4), hair_silver)
+	draw_rect(Rect2(cx + 6, 15, 2, 4), hair_silver)
+
+	# Brows & mood-driven eyes
+	draw_rect(Rect2(cx - 5, 17, 3, 1), hair_dark)
+	draw_rect(Rect2(cx + 2, 17, 3, 1), hair_dark)
+	if mood == "relieved":
+		draw_rect(Rect2(cx - 5, 20, 3, 1), hair_dark)
+		draw_rect(Rect2(cx + 2, 20, 3, 1), hair_dark)
+	elif mood == "hollow":
+		draw_rect(Rect2(cx - 5, 19, 3, 3), hair_dark)
+		draw_rect(Rect2(cx + 2, 19, 3, 3), hair_dark)
+	else:
+		draw_rect(Rect2(cx - 5, 19, 3, 2), Color("#E8ECF2"))
+		draw_rect(Rect2(cx + 2, 19, 3, 2), Color("#E8ECF2"))
+		draw_rect(Rect2(cx - 4, 19, 2, 2), hair_dark)
+		draw_rect(Rect2(cx + 3, 19, 2, 2), hair_dark)
+		draw_rect(Rect2(cx - 5, 21, 3, 1), shadow)
+		draw_rect(Rect2(cx + 2, 21, 3, 1), shadow)
+
+	# Neat mustache & mood-driven mouth
+	draw_rect(Rect2(cx - 4, 24, 8, 2), hair_dark)
+	draw_rect(Rect2(cx - 3, 24, 6, 1), hair_main)
+	draw_rect(Rect2(cx - 4, 25, 1, 1), hair_silver)
+	draw_rect(Rect2(cx + 3, 25, 1, 1), hair_silver)
+	if mood == "relieved":
+		draw_rect(Rect2(cx - 2, 28, 4, 1), Color("#9E6B64"))
+		draw_rect(Rect2(cx - 3, 27, 1, 1), Color("#9E6B64"))
+		draw_rect(Rect2(cx + 2, 27, 1, 1), Color("#9E6B64"))
+	elif mood == "hollow":
+		draw_rect(Rect2(cx - 2, 28, 4, 1), shadow)
+	else:
+		draw_rect(Rect2(cx - 2, 28, 4, 1), lip_col)
 
 
 func _draw_leyla_portrait_placeholder(_w: int, h: int) -> void:

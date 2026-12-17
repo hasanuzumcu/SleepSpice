@@ -12,15 +12,19 @@
 	"base_freq": 6.80,
 	"initial_freq_step": 1,
 	"target_freq_step": 1,
-	"overheat_seconds": 35.0,
+	"overheat_seconds": 45.0,
 	"total_duration": "02:50",
 	"initial_frame_index": 0,
 	"action_minigames": {
-		"PATCH": "splice_wires",
+		"PATCH": [
+			"pencil_rewind",
+			"pressure_seal"
+		],
 		"CUT": {
 			"minigame_id": "precision_cut",
 			"cursor_speed": 138.0
-		}
+		},
+		"COPY": "memory_tones"
 	},
 	"frames": [
 		{

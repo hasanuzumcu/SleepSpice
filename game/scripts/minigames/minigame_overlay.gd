@@ -5,10 +5,12 @@ signal completed(success: bool, score: float)
 const HEAT_RECT := Rect2i(6, 2, 258, 11)
 const PANEL_RECT := Rect2i(5, 15, 260, 221)
 const HEADER_H := 30
+const STEP_BADGE_RECT := Rect2i(PANEL_RECT.position.x + PANEL_RECT.size.x - 68, PANEL_RECT.position.y + 7, 33, 16)
 const CANVAS_RECT := Rect2i(11, 61, 248, 169)
 const OVERHEAT_WARN_SEC := 10
 
 var title_label: Label = null
+var step_label: Label = null
 var hint_label: Label = null
 var close_button: Button = null
 var canvas_host: Control = null
@@ -17,6 +19,10 @@ var active_minigame: Control = null
 var _active_context: Dictionary = {}
 var _accent_color: Color = Color("#E09F3E")
 var _default_hint_key: String = ""
+var _registry: RefCounted = null
+var _stage_queue: Array[Dictionary] = []
+var _stage_index: int = 0
+var _stage_scores: Array[float] = []
 
 var _heat_active: bool = false
 var _heat_elapsed: float = 0.0
@@ -39,6 +45,16 @@ func _build_ui() -> void:
 	title_label.clip_text = true
 	title_label.add_theme_color_override("font_color", Color("#E8ECF2"))
 	add_child(title_label)
+
+	step_label = Label.new()
+	step_label.position = Vector2(STEP_BADGE_RECT.position.x, STEP_BADGE_RECT.position.y)
+	step_label.size = Vector2(STEP_BADGE_RECT.size.x, STEP_BADGE_RECT.size.y)
+	step_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	step_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	step_label.clip_text = true
+	step_label.visible = false
+	step_label.add_theme_color_override("font_color", Color("#E8ECF2"))
+	add_child(step_label)
 
 	close_button = Button.new()
 	close_button.position = Vector2(PANEL_RECT.position.x + PANEL_RECT.size.x - 31, PANEL_RECT.position.y + 3)
@@ -72,26 +88,74 @@ func open_minigame(
 	runtime_config: Dictionary = {},
 	action_context: Dictionary = {}
 ) -> bool:
-	_clear_active_minigame(true)
+	var single_stage: Array[Dictionary] = [{
+		"minigame_id": minigame_id,
+		"config": runtime_config.duplicate(true)
+	}]
+	return open_minigame_chain(registry, single_stage, action_context)
 
-	if registry == null or not registry.has_method("create_minigame"):
+
+func open_minigame_chain(
+	registry: RefCounted,
+	stages: Array,
+	action_context: Dictionary = {}
+) -> bool:
+	_clear_active_minigame(true)
+	_reset_chain_state()
+
+	if registry == null or not registry.has_method("create_minigame") or stages.is_empty():
 		return false
 
-	var meta: Dictionary = registry.call("get_metadata", minigame_id)
-	var instance: Control = registry.call("create_minigame", minigame_id, runtime_config)
+	for item in stages:
+		if item is Dictionary:
+			_stage_queue.append((item as Dictionary).duplicate(true))
+	if _stage_queue.is_empty():
+		return false
+
+	_registry = registry
+	_active_context = action_context.duplicate(true)
+	_stage_index = 0
+	_stage_scores.clear()
+
+	if not _launch_current_stage():
+		_reset_chain_state()
+		_active_context.clear()
+		visible = false
+		return false
+	return true
+
+
+func _launch_current_stage() -> bool:
+	if _registry == null or _stage_index < 0 or _stage_index >= _stage_queue.size():
+		return false
+
+	var stage: Dictionary = _stage_queue[_stage_index]
+	var minigame_id := String(stage.get("minigame_id", ""))
+	var runtime_config: Dictionary = stage.get("config", {})
+	var meta: Dictionary = _registry.call("get_metadata", minigame_id)
+	var instance: Control = _registry.call("create_minigame", minigame_id, runtime_config)
 	if instance == null:
 		return false
 
-	_active_context = action_context.duplicate(true)
 	_accent_color = Color(String(meta.get("accent_color", "#E09F3E")))
 	var title_key := String(meta.get("title_key", ""))
 	_default_hint_key = String(meta.get("hint_key", ""))
+	var is_chain := (_stage_queue.size() > 1)
 
 	if close_button != null:
 		close_button.text = tr("MG_BTN_CLOSE")
 	if title_label != null:
+		title_label.size.x = float(PANEL_RECT.size.x - 86) if is_chain else float(PANEL_RECT.size.x - 48)
 		title_label.text = tr(title_key) if not title_key.is_empty() else minigame_id.to_upper()
 		title_label.add_theme_color_override("font_color", _accent_color)
+	if step_label != null:
+		step_label.visible = is_chain
+		if is_chain:
+			step_label.text = GameState.tr_fmt("MG_CHAIN_STEP", {
+				"cur": str(_stage_index + 1),
+				"total": str(_stage_queue.size())
+			})
+			step_label.add_theme_color_override("font_color", _accent_color)
 	if hint_label != null:
 		hint_label.text = tr(_default_hint_key) if not _default_hint_key.is_empty() else ""
 		hint_label.add_theme_color_override("font_color", Color("#8A95A6"))
@@ -122,8 +186,11 @@ func get_action_context() -> Dictionary:
 
 func force_close() -> void:
 	_clear_active_minigame(true)
+	_reset_chain_state()
 	_active_context.clear()
 	visible = false
+	if step_label != null:
+		step_label.visible = false
 
 
 func set_overheat_state(
@@ -160,9 +227,43 @@ func _on_minigame_prompt_changed(txt: String, col: Color) -> void:
 
 
 func _on_minigame_completed(success: bool, score: float) -> void:
+	if score < 0.0 or not success:
+		_clear_active_minigame(false)
+		_reset_chain_state()
+		visible = false
+		completed.emit(false, score)
+		return
+
+	_stage_scores.append(score)
+	if _stage_index + 1 < _stage_queue.size():
+		_stage_index += 1
+		_clear_active_minigame(false)
+		AudioManager.haptic_light()
+		if not _launch_current_stage():
+			_reset_chain_state()
+			visible = false
+			completed.emit(false, -1.0)
+		return
+
+	var total := 0.0
+	for s in _stage_scores:
+		total += s
+	var avg_score := total / maxf(1.0, float(_stage_scores.size()))
 	_clear_active_minigame(false)
+	_reset_chain_state()
 	visible = false
-	completed.emit(success, score)
+	completed.emit(true, avg_score)
+
+
+func _reset_chain_state() -> void:
+	_registry = null
+	_stage_queue.clear()
+	_stage_index = 0
+	_stage_scores.clear()
+	if step_label != null:
+		step_label.visible = false
+	if title_label != null:
+		title_label.size.x = float(PANEL_RECT.size.x - 48)
 
 
 func _clear_active_minigame(silent_abort: bool) -> void:
@@ -201,6 +302,15 @@ func _draw() -> void:
 	draw_rect(Rect2(px + 2, py + 2, pw - 4, 2), _accent_color)
 	draw_rect(Rect2(px + 6, py + 12, 5, 5), Color("#0B1020"))
 	draw_rect(Rect2(px + 7, py + 13, 3, 3), _accent_color)
+
+	if _stage_queue.size() > 1:
+		draw_rect(Rect2(STEP_BADGE_RECT), _accent_color)
+		draw_rect(Rect2(
+			STEP_BADGE_RECT.position.x + 1,
+			STEP_BADGE_RECT.position.y + 1,
+			STEP_BADGE_RECT.size.x - 2,
+			STEP_BADGE_RECT.size.y - 2
+		), Color("#0B1020"))
 
 	# Header & instruction dividers
 	draw_rect(Rect2(px + 4, py + HEADER_H + 1, pw - 8, 1), Color("#2A313D"))

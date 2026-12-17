@@ -59,6 +59,8 @@ var target_freq_step: int = 1
 var total_duration_str: String = "03:00"
 
 var deck_paused: bool = false
+var _requires_head_clean: bool = false
+var _head_dirty: bool = false
 var _overheat_limit: float = 0.0
 var _heat_elapsed: float = 0.0
 var _overheat_active: bool = false
@@ -147,6 +149,8 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 		_heat_elapsed = 0.0
 	_is_burned = false
 	_overheat_active = (_overheat_limit > 0.0)
+	_requires_head_clean = bool(case_data.get("head_dirty", false))
+	_head_dirty = _requires_head_clean
 
 	runtime_frames.clear()
 	var raw_frames: Array = case_data.get("frames", [])
@@ -166,7 +170,9 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 	cassette_bay.call("set_case_tape_label", case_num, visitor_key)
 	cassette_bay.call("set_burned", false)
 	oscilloscope.call("set_burned", false)
+	oscilloscope.call("set_head_foggy", _head_dirty)
 	tape_strip.call("setup_frames", runtime_frames, selected_frame_idx, _is_freq_tuned())
+	tape_strip.call("set_head_foggy", _head_dirty)
 
 	_update_freq_button_caption()
 	_transition_to(State.SCRUBBING)
@@ -236,6 +242,8 @@ func _trigger_overheat_burn() -> void:
 
 
 func _is_frame_unresolved_glitch(frame: Dictionary) -> bool:
+	if _head_dirty and current_state != State.PLAYING:
+		return false
 	var interv := String(frame.get("intervention", "NONE"))
 	if interv != "NONE":
 		return false
@@ -327,6 +335,10 @@ func _is_freq_tuned() -> bool:
 func _update_freq_button_caption() -> void:
 	if freq_button == null:
 		return
+	if _requires_head_clean:
+		freq_button.text = tr("BTN_HEAD_DIRTY" if _head_dirty else "BTN_HEAD_CLEAN")
+		freq_button.add_theme_color_override("font_color", Color("#F4C95D") if _head_dirty else Color("#39D98A"))
+		return
 	var step_short := tr(FREQ_STEP_SHORT_KEYS[clampi(freq_step, 0, 2)])
 	freq_button.text = GameState.tr_fmt("BTN_FREQ_STEP", {"step": step_short})
 	if not _is_freq_tuned():
@@ -342,6 +354,13 @@ func _on_freq_pressed() -> void:
 		return
 	AudioManager.play_btn_click()
 	_hide_patch_selector()
+	if _requires_head_clean:
+		if not _head_dirty:
+			_set_status_text("STATUS_HEAD_ALREADY_CLEAN", Color("#39D98A"))
+			AudioManager.haptic_light()
+			return
+		_try_launch_minigame("FREQ", {"is_head_clean": true})
+		return
 	if minigame_registry != null and not runtime_frames.is_empty():
 		var freq_spec: Dictionary = minigame_registry.resolve_for_action(
 			"FREQ",
@@ -499,6 +518,13 @@ func _on_action_requested(action_id: String) -> void:
 	var cid := String(case_data.get("case_id", "test_case_01"))
 
 	if action_id == "COPY":
+		if _head_dirty:
+			AudioManager.play_anomaly_buzz()
+			AudioManager.haptic_error()
+			_trigger_panel_shake(2, 0.056, true)
+			oscilloscope.call("trigger_flash", "DENY")
+			_set_status_text("STATUS_CLEAN_HEAD_FIRST", Color("#F4C95D"))
+			return
 		var is_anom := bool(frame.get("is_anomaly", false))
 		var false_anom := bool(frame.get("false_anomaly", false))
 		if not _is_freq_tuned() and (is_anom or false_anom):
@@ -515,25 +541,38 @@ func _on_action_requested(action_id: String) -> void:
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_NO_ANOMALY_COPY", Color("#FF3B4E"))
 			return
+		if bool(frame.get("archived", false)) or GameState.has_archived_signal(cid, String(frame.get("id", ""))):
+			AudioManager.haptic_light()
+			_set_status_text("STATUS_ALREADY_COPIED", Color("#D4A5FF"))
+			return
 
-		AudioManager.haptic_light()
-		_transition_to(State.APPLYING_ACTION)
-		var newly_added := GameState.archive_anomaly_signal(cid, frame)
-		frame["archived"] = true
-		runtime_frames[selected_frame_idx] = frame
-		cassette_bay.call("trigger_archive_flash")
-		cassette_bay.call("advance_reels", 1)
-		oscilloscope.call("trigger_flash", "COPY")
-		tape_strip.queue_redraw()
-		_sync_oscilloscope_and_time()
-		var copy_key := "STATUS_ACTION_COPY" if newly_added else "STATUS_ALREADY_COPIED"
-		_set_status_text(copy_key, Color("#D4A5FF"))
-		_return_to_scrubbing_after_delay()
+		if not _try_launch_minigame("COPY", {}):
+			_apply_copy_to_frame()
 		return
 
 	# CUT intervention
 	if not _try_launch_minigame("CUT", {}):
 		_apply_cut_to_frame()
+
+
+func _apply_copy_to_frame() -> void:
+	if runtime_frames.is_empty():
+		return
+	var frame := runtime_frames[selected_frame_idx]
+	var cid := String(case_data.get("case_id", "test_case_01"))
+	AudioManager.haptic_light()
+	_transition_to(State.APPLYING_ACTION)
+	var newly_added := GameState.archive_anomaly_signal(cid, frame)
+	frame["archived"] = true
+	runtime_frames[selected_frame_idx] = frame
+	cassette_bay.call("trigger_archive_flash")
+	cassette_bay.call("advance_reels", 1)
+	oscilloscope.call("trigger_flash", "COPY")
+	tape_strip.queue_redraw()
+	_sync_oscilloscope_and_time()
+	var copy_key := "STATUS_ACTION_COPY" if newly_added else "STATUS_ALREADY_COPIED"
+	_set_status_text(copy_key, Color("#D4A5FF"))
+	_return_to_scrubbing_after_delay()
 
 
 func _apply_cut_to_frame() -> void:
@@ -566,13 +605,13 @@ func _apply_cut_to_frame() -> void:
 func _try_launch_minigame(action_id: String, ctx: Dictionary) -> bool:
 	if minigame_registry == null or minigame_overlay == null or runtime_frames.is_empty():
 		return false
-	var spec: Dictionary = minigame_registry.call(
-		"resolve_for_action",
+	var stages: Array = minigame_registry.call(
+		"resolve_chain_for_action",
 		action_id,
 		case_data,
 		runtime_frames[selected_frame_idx]
 	)
-	if spec.is_empty():
+	if stages.is_empty():
 		return false
 	_hide_patch_selector()
 	_pending_mg_ctx = ctx.duplicate(true)
@@ -580,10 +619,9 @@ func _try_launch_minigame(action_id: String, ctx: Dictionary) -> bool:
 	_pending_mg_ctx["frame_idx"] = selected_frame_idx
 	_transition_to(State.MINIGAME)
 	var ok: bool = bool(minigame_overlay.call(
-		"open_minigame",
+		"open_minigame_chain",
 		minigame_registry,
-		String(spec.get("minigame_id", "")),
-		spec.get("config", {}),
+		stages,
 		_pending_mg_ctx
 	))
 	minigame_overlay.call(
@@ -627,15 +665,33 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 			_apply_cut_to_frame()
 		elif action_id == "PATCH":
 			_apply_patch_to_frame(String(ctx.get("patch_id", "")))
+		elif action_id == "COPY":
+			_apply_copy_to_frame()
 		elif action_id == "FREQ":
-			freq_step = target_freq_step
-			_update_freq_button_caption()
-			tape_strip.call("set_freq_tuned", true)
-			cassette_bay.call("advance_reels", 1)
-			_sync_oscilloscope_and_time()
-			oscilloscope.call("trigger_flash", "PATCH")
-			AudioManager.haptic_light()
-			_set_status_text("STATUS_FREQ_LOCKED", Color("#39D98A"))
+			if bool(ctx.get("is_head_clean", false)) or _requires_head_clean:
+				_head_dirty = false
+				freq_step = target_freq_step
+				_update_freq_button_caption()
+				tape_strip.call("set_head_foggy", false)
+				tape_strip.call("set_freq_tuned", true)
+				oscilloscope.call("set_head_foggy", false)
+				cassette_bay.call("advance_reels", 1)
+				_sync_oscilloscope_and_time()
+				oscilloscope.call("trigger_flash", "PATCH")
+				AudioManager.haptic_light()
+				_set_status_text("STATUS_HEAD_CLEANED", Color("#39D98A"))
+				if not runtime_frames.is_empty() and _is_frame_unresolved_glitch(runtime_frames[selected_frame_idx]):
+					AudioManager.play_anomaly_buzz()
+					AudioManager.haptic_anomaly()
+			else:
+				freq_step = target_freq_step
+				_update_freq_button_caption()
+				tape_strip.call("set_freq_tuned", true)
+				cassette_bay.call("advance_reels", 1)
+				_sync_oscilloscope_and_time()
+				oscilloscope.call("trigger_flash", "PATCH")
+				AudioManager.haptic_light()
+				_set_status_text("STATUS_FREQ_LOCKED", Color("#39D98A"))
 	else:
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
@@ -645,8 +701,13 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 			_set_status_text("STATUS_MG_CUT_FAILED", Color("#FF3B4E"))
 		elif action_id == "PATCH":
 			_set_status_text("STATUS_MG_PATCH_FAILED", Color("#FF3B4E"))
+		elif action_id == "COPY":
+			_set_status_text("STATUS_MG_COPY_FAILED", Color("#FF3B4E"))
 		elif action_id == "FREQ":
-			_set_status_text("STATUS_MG_WAVE_FAILED", Color("#FF3B4E"))
+			if bool(ctx.get("is_head_clean", false)) or _requires_head_clean:
+				_set_status_text("STATUS_MG_CLEAN_FAILED", Color("#FF3B4E"))
+			else:
+				_set_status_text("STATUS_MG_WAVE_FAILED", Color("#FF3B4E"))
 
 
 func _return_to_scrubbing_after_delay() -> void:
@@ -772,6 +833,8 @@ func _refresh_all_views() -> void:
 
 	if _is_burned:
 		_set_status_text("STATUS_TAPE_BURNED", Color("#FF3B4E"))
+	elif _head_dirty:
+		_set_status_text("STATUS_HEAD_DIRTY", Color("#F4C95D"))
 	elif not _is_freq_tuned():
 		var full_step := tr(FREQ_STEP_FULL_KEYS[freq_step])
 		var col := Color("#FF3B4E") if (is_anom or false_anom) else Color("#E09F3E")

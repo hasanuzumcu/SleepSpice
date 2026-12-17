@@ -1,0 +1,133 @@
+{
+	"case_id": "test_case_04",
+	"case_number": 4,
+	"night": 1,
+	"clock": "05:30",
+	"visitor_style": "murat",
+	"visitor_name_key": "CASE04_VISITOR_NAME",
+	"intro_dialogue_key": "CASE04_INTRO_DIALOGUE",
+	"actor_sprite_path": "res://assets/sprites/visitors/murat_actor.png",
+	"portrait_path": "res://assets/sprites/visitors/murat_portrait.png",
+	"aura": "amber_fog",
+	"base_freq": 3.85,
+	"initial_freq_step": 1,
+	"target_freq_step": 1,
+	"head_dirty": true,
+	"overheat_seconds": 0.0,
+	"total_duration": "03:20",
+	"initial_frame_index": 0,
+	"action_minigames": {
+		"FREQ": "head_clean",
+		"PATCH": "pressure_seal",
+		"CUT": [
+			"pencil_rewind",
+			"precision_cut"
+		],
+		"COPY": "memory_tones"
+	},
+	"frames": [
+		{
+			"id": "frame_01",
+			"timecode": "00:18",
+			"title_key": "CASE04_FRAME_1",
+			"visual_type": "clock_shop",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_02",
+			"timecode": "00:55",
+			"title_key": "CASE04_FRAME_2",
+			"visual_type": "watch_bench",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_03",
+			"timecode": "01:40",
+			"title_key": "CASE04_FRAME_3",
+			"visual_type": "old_radio",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_04",
+			"timecode": "02:25",
+			"title_key": "CASE04_FRAME_4",
+			"visual_type": "broken_clock_anomaly",
+			"is_anomaly": true,
+			"false_anomaly": false,
+			"anomaly_type": "amber_nostalgia"
+		},
+		{
+			"id": "frame_05",
+			"timecode": "03:10",
+			"title_key": "CASE04_FRAME_5",
+			"visual_type": "amber_doorway",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		}
+	],
+	"outcomes": {
+		"PATCH": {
+			"result_id": "PATCH",
+			"dialogue_key": "CASE04_OUTCOME_PATCH",
+			"morning_key": "CASE04_MORNING_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#39D98A",
+			"mood": "relieved"
+		},
+		"CUT": {
+			"result_id": "CUT",
+			"dialogue_key": "CASE04_OUTCOME_CUT",
+			"morning_key": "CASE04_MORNING_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#E09F3E",
+			"mood": "hollow"
+		},
+		"COPY": {
+			"result_id": "COPY",
+			"dialogue_key": "CASE04_OUTCOME_COPY",
+			"morning_key": "CASE04_MORNING_COPY",
+			"status_key": "STATUS_DONE_SECRET",
+			"status_color": "#D4A5FF",
+			"mood": "anxious"
+		},
+		"COPY_PATCH": {
+			"result_id": "COPY_PATCH",
+			"dialogue_key": "CASE04_OUTCOME_COPY_PATCH",
+			"morning_key": "CASE04_MORNING_COPY_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#D4A5FF",
+			"mood": "relieved"
+		},
+		"COPY_CUT": {
+			"result_id": "COPY_CUT",
+			"dialogue_key": "CASE04_OUTCOME_COPY_CUT",
+			"morning_key": "CASE04_MORNING_COPY_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#D4A5FF",
+			"mood": "hollow"
+		},
+		"WRONG_FRAME": {
+			"result_id": "WRONG_FRAME",
+			"dialogue_key": "CASE04_OUTCOME_WRONG_FRAME",
+			"morning_key": "CASE04_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "anxious"
+		},
+		"UNTOUCHED": {
+			"result_id": "UNTOUCHED",
+			"dialogue_key": "CASE04_OUTCOME_UNTOUCHED",
+			"morning_key": "CASE04_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "anxious"
+		}
+	}
+}

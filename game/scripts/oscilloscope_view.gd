@@ -13,6 +13,7 @@ var _frame_data: Dictionary = {}
 var _is_tuned: bool = true
 var _is_playing: bool = false
 var _is_burned: bool = false
+var _is_head_foggy: bool = false
 var _phase: float = 0.0
 var _accum: float = 0.0
 var _flash_mode: String = ""
@@ -33,6 +34,12 @@ func set_signal_state(frame_data: Dictionary, is_tuned: bool, is_playing: bool) 
 
 func set_burned(burned: bool) -> void:
 	_is_burned = burned
+	_update_tag_label()
+	queue_redraw()
+
+
+func set_head_foggy(foggy: bool) -> void:
+	_is_head_foggy = foggy
 	_update_tag_label()
 	queue_redraw()
 
@@ -72,6 +79,11 @@ func _update_tag_label() -> void:
 		return
 
 	var intervention := String(_frame_data.get("intervention", "NONE"))
+	if _is_head_foggy and intervention == "NONE" and not _is_burned:
+		tag_label.text = GameState.tr_fmt("OSC_FOGGY", {"time": tc})
+		tag_label.add_theme_color_override("font_color", Color("#F4C95D"))
+		return
+
 	var archived := bool(_frame_data.get("archived", false))
 	var is_anom := bool(_frame_data.get("is_anomaly", false))
 	var false_anom := bool(_frame_data.get("false_anomaly", false))
@@ -141,6 +153,10 @@ func _draw() -> void:
 		if _is_burned:
 			amp = 1 if (i % 5 != 0) else 3
 			bar_col = COLOR_ANOMALY
+		elif _is_head_foggy and intervention == "NONE":
+			var drift := sin(norm * 10.0 + _phase * 0.7) * 2.5 + cos(float(i * 13) + _phase * 1.9) * 1.5
+			amp = clampi(roundi(absf(drift)) + (1 if i % 7 == 0 else 0), 1, 5)
+			bar_col = Color("#F4C95D") if (i % 9 == 0) else Color("#8C621F")
 		elif intervention == "CUT":
 			var edge_dist := absf(norm - 0.5)
 			amp = 1 if edge_dist < 0.36 else 2

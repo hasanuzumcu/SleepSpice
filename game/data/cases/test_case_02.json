@@ -21,7 +21,8 @@
 		"FREQ": {
 			"minigame_id": "wave_sync",
 			"hold_seconds": 0.8
-		}
+		},
+		"COPY": "memory_tones"
 	},
 	"frames": [
 		{

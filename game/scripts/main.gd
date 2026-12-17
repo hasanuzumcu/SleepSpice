@@ -7,7 +7,8 @@ const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
 const NIGHT_CASE_PATHS: Array[String] = [
 	"res://data/cases/test_case_01.json",
 	"res://data/cases/test_case_02.json",
-	"res://data/cases/test_case_03.json"
+	"res://data/cases/test_case_03.json",
+	"res://data/cases/test_case_04.json"
 ]
 const BASE_WIDTH := 270
 const BASE_HEIGHT := 480

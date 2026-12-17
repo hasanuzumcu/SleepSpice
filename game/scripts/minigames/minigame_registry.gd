@@ -42,6 +42,47 @@ func _register_builtin_minigames() -> void:
 			"hold_seconds": 0.8
 		}
 	)
+	register_minigame(
+		"pencil_rewind",
+		"res://scripts/minigames/pencil_rewind_minigame.gd",
+		"MG_REWIND_TITLE",
+		"MG_REWIND_HINT",
+		"#E09F3E",
+		{
+			"target_turns": 3.0
+		}
+	)
+	register_minigame(
+		"head_clean",
+		"res://scripts/minigames/head_clean_minigame.gd",
+		"MG_CLEAN_TITLE",
+		"MG_CLEAN_HINT",
+		"#F4C95D",
+		{
+			"scrub_radius": 20.0
+		}
+	)
+	register_minigame(
+		"memory_tones",
+		"res://scripts/minigames/memory_tones_minigame.gd",
+		"MG_TONES_TITLE",
+		"MG_TONES_HINT",
+		"#D4A5FF",
+		{
+			"sequence_length": 4,
+			"max_mistakes": 2
+		}
+	)
+	register_minigame(
+		"pressure_seal",
+		"res://scripts/minigames/pressure_seal_minigame.gd",
+		"MG_SEAL_TITLE",
+		"MG_SEAL_HINT",
+		"#39D98A",
+		{
+			"seal_seconds": 2.5
+		}
+	)
 
 
 func register_minigame(
@@ -122,23 +163,52 @@ func create_minigame(minigame_id: String, runtime_config: Dictionary = {}) -> Co
 
 
 func resolve_for_action(action_id: String, case_data: Dictionary, frame_data: Dictionary = {}) -> Dictionary:
+	var stages := resolve_chain_for_action(action_id, case_data, frame_data)
+	if stages.is_empty():
+		return {}
+	return {
+		"minigame_id": stages[0]["minigame_id"],
+		"config": stages[0]["config"],
+		"stages": stages
+	}
+
+
+func resolve_chain_for_action(action_id: String, case_data: Dictionary, frame_data: Dictionary = {}) -> Array[Dictionary]:
 	var raw_spec: Variant = _lookup_action_spec(action_id, frame_data)
 	if raw_spec == null:
 		raw_spec = _lookup_action_spec(action_id, case_data)
 	if raw_spec == null:
-		return {}
+		return []
 
+	var stages: Array[Dictionary] = []
+	if raw_spec is Array:
+		for item in (raw_spec as Array):
+			var parsed := _parse_single_spec(item)
+			if parsed.is_empty():
+				push_warning("MinigameRegistry: Invalid chain stage ignored for action: " + action_id)
+			else:
+				stages.append(parsed)
+	else:
+		var single := _parse_single_spec(raw_spec)
+		if not single.is_empty():
+			stages.append(single)
+	return stages
+
+
+func _parse_single_spec(raw_item: Variant) -> Dictionary:
 	var mg_id := ""
 	var extra_cfg: Dictionary = {}
 
-	if raw_spec is String:
-		mg_id = String(raw_spec).strip_edges()
-	elif raw_spec is Dictionary:
-		var spec_dict := raw_spec as Dictionary
+	if raw_item is String:
+		mg_id = String(raw_item).strip_edges()
+	elif raw_item is Dictionary:
+		var spec_dict := raw_item as Dictionary
 		mg_id = String(spec_dict.get("minigame_id", "")).strip_edges()
 		for k in spec_dict.keys():
 			if String(k) != "minigame_id":
 				extra_cfg[k] = spec_dict[k]
+	else:
+		return {}
 
 	if mg_id.is_empty() or mg_id == "none":
 		return {}
