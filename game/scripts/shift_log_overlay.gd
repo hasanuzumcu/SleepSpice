@@ -2,6 +2,7 @@ extends Control
 
 signal shift_started()
 signal continue_shift_requested()
+signal debug_skip_night2_requested()
 
 const CARD_RECT_RESUME := Rect2i(19, 96, 232, 214)
 const CARD_RECT_NEW := Rect2i(23, 106, 224, 166)
@@ -21,6 +22,7 @@ var subtitle_label: Label
 var prompt_label: Label
 var name_input: LineEdit
 var start_button: Button
+var debug_night2_button: Button = null
 
 var _is_resume_mode: bool = false
 
@@ -146,9 +148,36 @@ func _build_ui() -> void:
 	start_button.pressed.connect(_confirm_start)
 	new_container.add_child(start_button)
 
+	if OS.is_debug_build():
+		debug_night2_button = Button.new()
+		debug_night2_button.position = Vector2(39, 282)
+		debug_night2_button.size = Vector2(192, 30)
+		debug_night2_button.custom_minimum_size = Vector2(192, 30)
+		debug_night2_button.focus_mode = Control.FOCUS_NONE
+		debug_night2_button.text = tr("SHIFT_LOG_SKIP_N2_BTN")
+		debug_night2_button.add_theme_stylebox_override(
+			"normal",
+			_make_debug_button_style(Color("#191326"), Color("#D4A5FF"))
+		)
+		debug_night2_button.add_theme_stylebox_override(
+			"hover",
+			_make_debug_button_style(Color("#191326"), Color("#E8ECF2"))
+		)
+		debug_night2_button.add_theme_stylebox_override(
+			"pressed",
+			_make_debug_button_style(Color("#110D1B"), Color("#E8ECF2"))
+		)
+		debug_night2_button.add_theme_color_override("font_color", Color("#D4A5FF"))
+		debug_night2_button.add_theme_color_override("font_hover_color", Color("#D4A5FF"))
+		debug_night2_button.add_theme_color_override("font_pressed_color", Color("#E8ECF2"))
+		debug_night2_button.pressed.connect(_on_debug_skip_night2_pressed)
+		add_child(debug_night2_button)
+
 
 func open_logbook() -> void:
 	visible = true
+	if debug_night2_button != null:
+		debug_night2_button.text = tr("SHIFT_LOG_SKIP_N2_BTN")
 	if SaveManager.has_valid_save():
 		_populate_resume_preview()
 		_set_mode(true)
@@ -168,6 +197,8 @@ func _set_mode(resume_mode: bool) -> void:
 		new_container.visible = not resume_mode
 	if resume_mode and name_input != null:
 		name_input.release_focus()
+	if debug_night2_button != null:
+		debug_night2_button.position = Vector2(39, 320) if resume_mode else Vector2(39, 282)
 	queue_redraw()
 
 
@@ -248,6 +279,33 @@ func _confirm_start() -> void:
 	GameState.player_name = raw_name
 	visible = false
 	shift_started.emit()
+
+
+func _on_debug_skip_night2_pressed() -> void:
+	AudioManager.play_btn_click()
+	AudioManager.haptic_light()
+	if not _is_resume_mode and name_input != null:
+		name_input.release_focus()
+		if not name_input.text.strip_edges().is_empty():
+			GameState.player_name = name_input.text.strip_edges()
+	if _is_resume_mode and SaveManager.has_valid_save():
+		SaveManager.load_game()
+	visible = false
+	debug_skip_night2_requested.emit()
+
+
+func _make_debug_button_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = border
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(0)
+	box.anti_aliasing = false
+	box.content_margin_left = 2.0
+	box.content_margin_right = 2.0
+	box.content_margin_top = 1.0
+	box.content_margin_bottom = 1.0
+	return box
 
 
 func _draw() -> void:

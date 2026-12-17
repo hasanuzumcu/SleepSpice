@@ -24,3 +24,7 @@
 - Üst sahnedeki sabit diyalog kutusu ileride kaldırılacak; müşteri tezgâha yakın ve büyük görünecek, konuşmalar konuşma balonlarıyla yapılacak ve oyuncuya cevap seçenekleri sunulacak.
 - Müşterilerin dükkâna geliş/gidiş animasyonları ve tamir sonucuna göre (mutlu, üzgün, öfkeli, korkulu) yüz ifadeleri olacak.
 - Diyaloglar doğal, insansı ve yer yer gece vardiyasına uygun kuru mizah içerecek.
+- Ekonomi ve Para Birimi Cilası: Nihai para birimi adı kesinleştirilip özel piksel görseli ve kazanma/harcama animasyonları eklenecek.
+- Kuşbakışı Sokak Menüsü ve Dükkan Büyütme: Geceler arasında sokağın dışarıdan kuşbakışı göründüğü bir ana menü olacak; dükkan fiziksel/görsel olarak büyütülüp geliştirilebilecek, büyüdükçe kazanç ve gece başına gelen müşteri sayısı artacak.
+- Güven / İtibar (Trust) Sistemi: Müşterilerin ve mahallenin dükkana duyduğu güven, tamir kalitesine göre artıp azalan ayrı bir metrik olarak takip edilecek.
+- Büyük Neon Görsel Güncellemesi: İleri aşamada renk doygunluğu, neon tabelalar, cam yansımaları ve atmosfer efektleriyle kapsamlı görsel yükseltme yapılacak.

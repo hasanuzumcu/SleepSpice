@@ -47,7 +47,11 @@ const VISITOR_VOICE_PITCHES := {
 	"leyla": 1.07,
 	"kerem": 0.94,
 	"selin": 1.13,
-	"murat": 0.86
+	"murat": 0.86,
+	"tarik": 0.84,
+	"nevin": 1.09,
+	"sinan": 0.96,
+	"zehra": 1.03
 }
 
 @export var show_aura_debug_buttons: bool = false

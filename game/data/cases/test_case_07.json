@@ -1,0 +1,163 @@
+{
+	"case_id": "test_case_07",
+	"case_number": 3,
+	"night": 2,
+	"clock": "04:10",
+	"visitor_style": "sinan",
+	"visitor_name_key": "CASE07_VISITOR_NAME",
+	"intro_dialogue_key": "CASE07_INTRO_DIALOGUE",
+	"actor_sprite_path": "res://assets/sprites/visitors/sinan_actor.png",
+	"actor_expression_paths": {
+		"neutral": "res://assets/sprites/visitors/sinan_neutral.png",
+		"happy": "res://assets/sprites/visitors/sinan_happy.png",
+		"sad": "res://assets/sprites/visitors/sinan_sad.png",
+		"angry": "res://assets/sprites/visitors/sinan_angry.png",
+		"scared": "res://assets/sprites/visitors/sinan_scared.png"
+	},
+	"intro_mood": "scared",
+	"intro_choices": [
+		{
+			"id": "choice_a",
+			"label_key": "CASE07_CHOICE_A",
+			"reply_dialogue_key": "CASE07_REPLY_A",
+			"reply_mood": "neutral"
+		},
+		{
+			"id": "choice_b",
+			"label_key": "CASE07_CHOICE_B",
+			"reply_dialogue_key": "CASE07_REPLY_B",
+			"reply_mood": "angry"
+		}
+	],
+	"aura": "crimson_alert",
+	"base_freq": 6.60,
+	"initial_freq_step": 1,
+	"target_freq_step": 1,
+	"overheat_seconds": 48.0,
+	"total_duration": "02:55",
+	"initial_frame_index": 0,
+	"action_minigames": {
+		"PATCH": [
+			"gear_align",
+			"static_patch"
+		],
+		"CUT": [
+			"voltage_balance",
+			"precision_cut"
+		],
+		"COPY": "rem_pulse"
+	},
+	"frames": [
+		{
+			"id": "frame_01",
+			"timecode": "00:12",
+			"title_key": "CASE07_FRAME_1",
+			"visual_type": "elevator_door",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_02",
+			"timecode": "00:46",
+			"title_key": "CASE07_FRAME_2",
+			"visual_type": "elevator_shaft",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_03",
+			"timecode": "01:28",
+			"title_key": "CASE07_FRAME_3",
+			"visual_type": "elevator_spark_anomaly",
+			"is_anomaly": true,
+			"false_anomaly": false,
+			"anomaly_type": "crimson_elevator"
+		},
+		{
+			"id": "frame_04",
+			"timecode": "02:06",
+			"title_key": "CASE07_FRAME_4",
+			"visual_type": "crossroad",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_05",
+			"timecode": "02:48",
+			"title_key": "CASE07_FRAME_5",
+			"visual_type": "abyss",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		}
+	],
+	"outcomes": {
+		"PATCH": {
+			"result_id": "PATCH",
+			"dialogue_key": "CASE07_OUTCOME_PATCH",
+			"morning_key": "CASE07_MORNING_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#39D98A",
+			"mood": "happy"
+		},
+		"CUT": {
+			"result_id": "CUT",
+			"dialogue_key": "CASE07_OUTCOME_CUT",
+			"morning_key": "CASE07_MORNING_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#E09F3E",
+			"mood": "sad"
+		},
+		"COPY": {
+			"result_id": "COPY",
+			"dialogue_key": "CASE07_OUTCOME_COPY",
+			"morning_key": "CASE07_MORNING_COPY",
+			"status_key": "STATUS_DONE_SECRET",
+			"status_color": "#D4A5FF",
+			"mood": "scared"
+		},
+		"COPY_PATCH": {
+			"result_id": "COPY_PATCH",
+			"dialogue_key": "CASE07_OUTCOME_COPY_PATCH",
+			"morning_key": "CASE07_MORNING_COPY_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#D4A5FF",
+			"mood": "happy"
+		},
+		"COPY_CUT": {
+			"result_id": "COPY_CUT",
+			"dialogue_key": "CASE07_OUTCOME_COPY_CUT",
+			"morning_key": "CASE07_MORNING_COPY_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#D4A5FF",
+			"mood": "sad"
+		},
+		"WRONG_FRAME": {
+			"result_id": "WRONG_FRAME",
+			"dialogue_key": "CASE07_OUTCOME_WRONG_FRAME",
+			"morning_key": "CASE07_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "angry"
+		},
+		"UNTOUCHED": {
+			"result_id": "UNTOUCHED",
+			"dialogue_key": "CASE07_OUTCOME_UNTOUCHED",
+			"morning_key": "CASE07_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "scared"
+		},
+		"OVERHEAT": {
+			"result_id": "OVERHEAT",
+			"dialogue_key": "CASE07_OUTCOME_OVERHEAT",
+			"morning_key": "CASE07_MORNING_OVERHEAT",
+			"status_key": "STATUS_TAPE_BURNED",
+			"status_color": "#FF3B4E",
+			"mood": "angry"
+		}
+	}
+}

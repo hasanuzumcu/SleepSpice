@@ -131,7 +131,7 @@ func _normalize_mood(mood: String) -> String:
 		"hollow":
 			return "sad"
 		"anxious":
-			return "scared" if visitor_style == "selin" else "neutral"
+			return "scared" if (visitor_style == "selin" or visitor_style == "sinan") else "neutral"
 		_:
 			return "neutral"
 
@@ -333,6 +333,14 @@ func _draw() -> void:
 		_draw_selin_closeup(cx, top_y, expr)
 	elif visitor_style == "murat":
 		_draw_murat_closeup(cx, top_y, expr)
+	elif visitor_style == "tarik":
+		_draw_tarik_closeup(cx, top_y, expr)
+	elif visitor_style == "nevin":
+		_draw_nevin_closeup(cx, top_y, expr)
+	elif visitor_style == "sinan":
+		_draw_sinan_closeup(cx, top_y, expr)
+	elif visitor_style == "zehra":
+		_draw_zehra_closeup(cx, top_y, expr)
 	else:
 		_draw_leyla_closeup(cx, top_y, expr)
 
@@ -927,3 +935,405 @@ func _draw_murat_closeup(cx: int, top_y: int, expr: String) -> void:
 
 	if _cassette_on_counter and _state == ActorState.IDLE:
 		_draw_counter_cassette(cx, skin_col, skin_shadow, coat_main, coat_shadow, outline, expr)
+
+
+func _draw_tarik_closeup(cx: int, top_y: int, expr: String) -> void:
+	var outline := Color("#0B0F16")
+	var coat_shadow := Color("#161E29").lerp(dark_color, 0.25)
+	var coat_main := Color("#212E3F").lerp(mid_color, 0.22)
+	var coat_light := Color("#344963").lerp(rain_color, 0.22)
+	var beanie_dark := Color("#121D30").lerp(dark_color, 0.20)
+	var beanie_main := Color("#1E314D").lerp(mid_color, 0.18)
+	var beanie_light := Color("#304B70").lerp(rain_color, 0.20)
+	var brass_col := Color("#E09F3E")
+	var brass_hi := Color("#F4C95D")
+	var hair_dark := Color("#242830")
+	var hair_main := Color("#434A57")
+	var hair_silver := Color("#B8C0CC")
+	var skin_col := Color("#CE9F82")
+	var skin_shadow := Color("#9A6F56")
+	var lip_col := Color("#8B5A50")
+
+	# Heavy dark oilskin sea-captain coat (y: 138..184, 94px wide)
+	_px_body(cx - 34, top_y + 54, 68, 9, outline)
+	_px_body(cx - 44, top_y + 62, 88, 10, outline)
+	_px_body(cx - 47, top_y + 70, 94, 30, outline)
+
+	_px_body(cx - 33, top_y + 55, 66, 8, coat_main)
+	_px_body(cx - 43, top_y + 63, 86, 10, coat_main)
+	_px_body(cx - 46, top_y + 71, 92, 29, coat_main)
+
+	# Rain-slick oilskin shoulder highlights & vertical seams
+	_px_body(cx - 32, top_y + 55, 14, 2, coat_light)
+	_px_body(cx + 18, top_y + 55, 14, 2, coat_light)
+	_px_body(cx - 42, top_y + 63, 10, 2, coat_light)
+	_px_body(cx + 32, top_y + 63, 10, 2, coat_light)
+	_px_body(cx - 28, top_y + 73, 3, 27, coat_shadow)
+	_px_body(cx + 25, top_y + 73, 3, 27, coat_shadow)
+
+	# High storm collar & inner wool sweater
+	_px_body(cx - 19, top_y + 49, 38, 15, outline)
+	_px_body(cx - 18, top_y + 50, 36, 14, coat_shadow)
+	_px_body(cx - 17, top_y + 50, 8, 12, coat_main)
+	_px_body(cx + 9, top_y + 50, 8, 12, coat_main)
+	_px_body(cx - 17, top_y + 50, 34, 2, coat_light)
+	_px_body(cx - 10, top_y + 52, 20, 12, Color("#141922"))
+
+	# Double-breasted storm flap & brass buttons
+	_px_body(cx - 6, top_y + 64, 12, 36, coat_shadow)
+	_px_body(cx - 4, top_y + 64, 8, 36, coat_main)
+	_px_body(cx - 1, top_y + 64, 2, 36, outline)
+	for by in [69, 79, 89]:
+		_px_body(cx - 7, top_y + by, 2, 2, brass_col)
+		_px_body(cx - 7, top_y + by, 1, 1, brass_hi)
+		_px_body(cx + 5, top_y + by, 2, 2, brass_col)
+		_px_body(cx + 5, top_y + by, 1, 1, brass_hi)
+
+	# Weathered captain face (30x36 px: cx-15..cx+15, y: top_y+13..top_y+49)
+	_px(cx - 15, top_y + 13, 30, 26, skin_col)
+	_px(cx - 13, top_y + 39, 26, 5, skin_col)
+	_px(cx - 10, top_y + 44, 20, 4, skin_col)
+	_px(cx - 15, top_y + 16, 30, 3, skin_shadow)
+	_px(cx - 13, top_y + 32, 2, 5, skin_shadow)
+	_px(cx + 11, top_y + 32, 2, 5, skin_shadow)
+	_px(cx - 1, top_y + 31, 2, 6, skin_shadow)
+	_px(cx - 2, top_y + 35, 4, 2, skin_shadow)
+
+	# Rolled navy fisherman's knit beanie (bere) with ribbed cuff
+	_px(cx - 12, top_y - 1, 24, 3, outline)
+	_px(cx - 15, top_y + 2, 30, 4, outline)
+	_px(cx - 17, top_y + 6, 34, 11, outline)
+
+	_px(cx - 11, top_y, 22, 3, beanie_main)
+	_px(cx - 14, top_y + 3, 28, 4, beanie_main)
+	_px(cx - 16, top_y + 7, 32, 5, beanie_main)
+	for rx in range(cx - 13, cx + 13, 4):
+		_px(rx, top_y + 2, 1, 8, beanie_light)
+		_px(rx + 2, top_y + 2, 1, 8, beanie_dark)
+
+	# Thick rolled ribbed cuff above eyebrows
+	_px(cx - 18, top_y + 10, 36, 7, beanie_dark)
+	_px(cx - 17, top_y + 11, 34, 5, beanie_main)
+	for rx in range(cx - 16, cx + 16, 3):
+		_px(rx, top_y + 11, 1, 5, beanie_light)
+		_px(rx + 1, top_y + 12, 1, 4, beanie_dark)
+
+	# Salt-and-pepper sideburns & thick jaw-framing beard (mouth window kept clear)
+	_px(cx - 16, top_y + 17, 3, 19, hair_dark)
+	_px(cx + 13, top_y + 17, 3, 19, hair_dark)
+	_px(cx - 16, top_y + 22, 2, 10, hair_silver)
+	_px(cx + 14, top_y + 22, 2, 10, hair_silver)
+
+	_px(cx - 15, top_y + 36, 8, 11, hair_dark)
+	_px(cx + 7, top_y + 36, 8, 11, hair_dark)
+	_px(cx - 14, top_y + 37, 6, 9, hair_main)
+	_px(cx + 8, top_y + 37, 6, 9, hair_main)
+
+	# Chin beard below mouth (starts at top_y + 47 so mouth_y = top_y + 42 stays open)
+	_px(cx - 12, top_y + 47, 24, 5, hair_dark)
+	_px(cx - 8, top_y + 52, 16, 3, hair_dark)
+	_px(cx - 10, top_y + 47, 20, 4, hair_main)
+	_px(cx - 6, top_y + 51, 12, 2, hair_main)
+
+	# Salt-and-pepper beard flecks
+	_px(cx - 13, top_y + 40, 2, 3, hair_silver)
+	_px(cx + 11, top_y + 40, 2, 3, hair_silver)
+	_px(cx - 7, top_y + 48, 3, 2, hair_silver)
+	_px(cx + 4, top_y + 48, 3, 2, hair_silver)
+	_px(cx - 1, top_y + 49, 2, 3, hair_silver)
+
+	# Draw facial expression, then neat mustache above mouth
+	_draw_facial_expression(cx, top_y + 28, top_y + 42, expr, hair_dark, skin_shadow, lip_col)
+
+	_px(cx - 8, top_y + 37, 16, 3, hair_dark)
+	_px(cx - 7, top_y + 37, 14, 2, hair_main)
+	_px(cx - 7, top_y + 38, 3, 1, hair_silver)
+	_px(cx + 4, top_y + 38, 3, 1, hair_silver)
+
+	if _cassette_on_counter and _state == ActorState.IDLE:
+		_draw_counter_cassette(cx, skin_col, skin_shadow, coat_main, coat_shadow, outline, expr)
+
+
+func _draw_nevin_closeup(cx: int, top_y: int, expr: String) -> void:
+	var outline := Color("#120B18")
+	var cardigan_shadow := Color("#331B3E").lerp(dark_color, 0.22)
+	var cardigan_main := Color("#50295E").lerp(mid_color, 0.20)
+	var cardigan_light := Color("#733D87").lerp(rain_color, 0.22)
+	var blouse_col := Color("#C9BED6")
+	var pearl_col := Color("#E8ECF2")
+	var hair_dark := Color("#18131E")
+	var hair_main := Color("#2B2236")
+	var hair_silver := Color("#BDC4D4")
+	var hairpin_col := Color("#D4A5FF")
+	var bakelite_dark := Color("#15141A")
+	var bakelite_mid := Color("#2B2A35")
+	var bakelite_metal := Color("#8A95A6")
+	var skin_col := Color("#D9B8A3")
+	var skin_shadow := Color("#A5816E")
+	var lip_col := Color("#9E5B6C")
+
+	# Knit plum cardigan & light blouse collar (y: 140..184, 86px wide)
+	_px_body(cx - 31, top_y + 56, 62, 8, outline)
+	_px_body(cx - 43, top_y + 63, 86, 37, outline)
+	_px_body(cx - 30, top_y + 57, 60, 8, cardigan_main)
+	_px_body(cx - 42, top_y + 64, 84, 36, cardigan_main)
+
+	_px_body(cx - 29, top_y + 57, 10, 2, cardigan_light)
+	_px_body(cx + 19, top_y + 57, 10, 2, cardigan_light)
+	_px_body(cx - 41, top_y + 64, 8, 2, cardigan_light)
+	_px_body(cx + 33, top_y + 64, 8, 2, cardigan_light)
+	for kx in range(cx - 36, cx + 38, 6):
+		_px_body(kx, top_y + 74, 1, 26, cardigan_shadow)
+
+	# Blouse V-neck & central pearl button placket
+	_px_body(cx - 8, top_y + 55, 16, 13, blouse_col)
+	_px_body(cx - 4, top_y + 67, 8, 33, cardigan_shadow)
+	_px_body(cx - 1, top_y + 67, 2, 33, outline)
+	for py in [71, 81, 91]:
+		_px_body(cx - 2, top_y + py, 2, 2, pearl_col)
+
+	# Retro bakelite switchboard operator headphones around neck/collar
+	_px_body(cx - 16, top_y + 54, 32, 6, bakelite_dark)
+	_px_body(cx - 15, top_y + 55, 30, 2, bakelite_metal)
+	_px_body(cx - 19, top_y + 60, 9, 12, bakelite_dark)
+	_px_body(cx - 18, top_y + 61, 7, 10, bakelite_mid)
+	_px_body(cx - 16, top_y + 64, 3, 4, bakelite_metal)
+	_px_body(cx + 10, top_y + 60, 9, 12, bakelite_dark)
+	_px_body(cx + 11, top_y + 61, 7, 10, bakelite_mid)
+	_px_body(cx + 13, top_y + 64, 3, 4, bakelite_metal)
+	_px_body(cx - 10, top_y + 68, 6, 2, bakelite_metal)
+	_px_body(cx - 5, top_y + 69, 3, 2, bakelite_dark)
+
+	# Silver-streaked high bun with hairpin
+	_px(cx - 9, top_y - 3, 18, 10, hair_dark)
+	_px(cx - 7, top_y - 2, 14, 8, hair_main)
+	_px(cx - 4, top_y - 1, 7, 2, hair_silver)
+	_px(cx + 3, top_y + 1, 10, 1, hairpin_col)
+	_px(cx + 11, top_y, 2, 3, hairpin_col)
+
+	# Base hair & swept temples
+	_px(cx - 17, top_y + 7, 34, 24, hair_dark)
+	_px(cx - 15, top_y + 8, 30, 10, hair_main)
+
+	# Neck & face (28x36 px: cx-14..cx+14, y: top_y+12..top_y+48)
+	_px(cx - 5, top_y + 47, 10, 9, skin_shadow)
+	_px(cx - 4, top_y + 47, 8, 8, skin_col)
+	_px(cx - 14, top_y + 12, 28, 28, skin_col)
+	_px(cx - 12, top_y + 40, 24, 4, skin_col)
+	_px(cx - 8, top_y + 44, 16, 4, skin_col)
+	_px(cx - 5, top_y + 47, 10, 1, skin_shadow)
+	_px(cx, top_y + 33, 2, 4, skin_shadow)
+
+	# Parted hair bangs & silver temple streaks
+	_px(cx - 15, top_y + 10, 14, 5, hair_main)
+	_px(cx + 1, top_y + 10, 14, 5, hair_main)
+	_px(cx - 1, top_y + 10, 2, 4, hair_dark)
+	_px(cx - 16, top_y + 14, 4, 18, hair_dark)
+	_px(cx + 12, top_y + 14, 4, 18, hair_dark)
+	_px(cx - 15, top_y + 16, 2, 10, hair_silver)
+	_px(cx + 13, top_y + 16, 2, 10, hair_silver)
+
+	# Violet-tinted cat-eye lenses around clear 7x6 eye region
+	var eye_y := top_y + 28
+	var lens_tint := skin_col.lerp(Color("#6B3FA0"), 0.16)
+	_px(cx - 11, eye_y, 9, 6, lens_tint)
+	_px(cx + 2, eye_y, 9, 6, lens_tint)
+
+	_draw_facial_expression(cx, eye_y, top_y + 42, expr, hair_dark, skin_shadow, lip_col)
+
+	# Vintage cat-eye glasses frame (leaves cx-10..cx-4 and cx+3..cx+9 clear)
+	var frame_col := Color("#D4A5FF").lerp(glow_color, 0.25) if expr != "sad" else Color("#9C82BA")
+	# Left cat-eye rim + flared wing
+	_px(cx - 9, eye_y - 1, 8, 1, frame_col)
+	_px(cx - 13, eye_y - 2, 4, 1, frame_col)
+	_px(cx - 14, eye_y - 3, 2, 1, frame_col)
+	_px(cx - 12, eye_y + 6, 11, 1, frame_col)
+	_px(cx - 12, eye_y - 1, 1, 8, frame_col)
+	_px(cx - 2, eye_y - 1, 1, 8, frame_col)
+	# Right cat-eye rim + flared wing
+	_px(cx + 1, eye_y - 1, 8, 1, frame_col)
+	_px(cx + 9, eye_y - 2, 4, 1, frame_col)
+	_px(cx + 12, eye_y - 3, 2, 1, frame_col)
+	_px(cx + 1, eye_y + 6, 11, 1, frame_col)
+	_px(cx + 1, eye_y - 1, 1, 8, frame_col)
+	_px(cx + 11, eye_y - 1, 1, 8, frame_col)
+	# Bridge & temple arms
+	_px(cx - 1, eye_y + 1, 2, 1, frame_col)
+	_px(cx - 15, eye_y, 3, 1, frame_col)
+	_px(cx + 12, eye_y, 3, 1, frame_col)
+
+	if _cassette_on_counter and _state == ActorState.IDLE:
+		_draw_counter_cassette(cx, skin_col, skin_shadow, cardigan_main, cardigan_shadow, outline, expr)
+
+
+func _draw_sinan_closeup(cx: int, top_y: int, expr: String) -> void:
+	var outline := Color("#120A0D")
+	var jacket_shadow := Color("#1C1D24").lerp(dark_color, 0.24)
+	var jacket_main := Color("#2B2E38").lerp(mid_color, 0.18)
+	var jacket_light := Color("#424756").lerp(rain_color, 0.18)
+	var cap_dark := Color("#14151C").lerp(dark_color, 0.22)
+	var cap_main := Color("#232530").lerp(mid_color, 0.18)
+	var cap_light := Color("#393D4E").lerp(rain_color, 0.18)
+	var stripe_crimson := Color("#FF4D4D").lerp(glow_color, 0.20)
+	var stripe_orange := Color("#E09F3E")
+	var badge_col := Color("#D8DEE8")
+	var hair_dark := Color("#171316")
+	var skin_col := Color("#CFA68C")
+	var skin_shadow := Color("#99725B")
+	var grease_col := Color("#38343B").lerp(skin_shadow, 0.35)
+	var lip_col := Color("#8C5B5A")
+
+	# Charcoal cargo/elevator work jacket (y: 140..184, 88px wide)
+	_px_body(cx - 32, top_y + 56, 64, 8, outline)
+	_px_body(cx - 44, top_y + 63, 88, 37, outline)
+	_px_body(cx - 31, top_y + 57, 62, 8, jacket_main)
+	_px_body(cx - 43, top_y + 64, 86, 36, jacket_main)
+
+	_px_body(cx - 30, top_y + 57, 10, 2, jacket_light)
+	_px_body(cx + 20, top_y + 57, 10, 2, jacket_light)
+	_px_body(cx - 26, top_y + 72, 2, 28, jacket_shadow)
+	_px_body(cx + 24, top_y + 72, 2, 28, jacket_shadow)
+
+	# Stand jacket collar, dark inner shirt & central zipper
+	_px_body(cx - 12, top_y + 52, 24, 11, jacket_shadow)
+	_px_body(cx - 10, top_y + 53, 20, 9, Color("#171820"))
+	_px_body(cx - 1, top_y + 63, 2, 37, outline)
+	_px_body(cx - 2, top_y + 65, 4, 3, badge_col)
+
+	# Crisp crimson/orange reflective chest stripes
+	_px_body(cx - 40, top_y + 73, 34, 2, stripe_crimson)
+	_px_body(cx - 40, top_y + 75, 34, 1, stripe_orange)
+	_px_body(cx + 6, top_y + 73, 34, 2, stripe_crimson)
+	_px_body(cx + 6, top_y + 75, 34, 1, stripe_orange)
+
+	# Utility pocket & elevator badge on right chest
+	_px_body(cx + 12, top_y + 67, 14, 16, jacket_shadow)
+	_px_body(cx + 13, top_y + 68, 12, 3, jacket_light)
+	_px_body(cx + 14, top_y + 73, 9, 6, badge_col)
+	_px_body(cx + 15, top_y + 74, 7, 2, stripe_crimson)
+
+	# Neck & face (28x36 px: cx-14..cx+14, y: top_y+12..top_y+48)
+	_px_body(cx - 5, top_y + 47, 10, 9, skin_shadow)
+	_px_body(cx - 4, top_y + 47, 8, 8, skin_col)
+	_px(cx - 14, top_y + 12, 28, 28, skin_col)
+	_px(cx - 11, top_y + 40, 22, 4, skin_col)
+	_px(cx - 7, top_y + 44, 14, 4, skin_col)
+	_px(cx - 4, top_y + 47, 8, 1, skin_shadow)
+	_px(cx, top_y + 33, 2, 4, skin_shadow)
+
+	# Subtle grease mark on cheek
+	_px(cx + 7, top_y + 36, 3, 1, grease_col)
+	_px(cx + 8, top_y + 37, 2, 1, grease_col)
+
+	# Short hair at temples
+	_px(cx - 15, top_y + 15, 3, 12, hair_dark)
+	_px(cx + 12, top_y + 15, 3, 12, hair_dark)
+
+	# Peaked dark mechanic cap (kasket) with visor shadow
+	_px(cx - 13, top_y - 1, 26, 3, cap_dark)
+	_px(cx - 15, top_y + 2, 30, 10, cap_dark)
+	_px(cx - 13, top_y + 1, 26, 9, cap_main)
+	_px(cx - 6, top_y + 2, 12, 2, cap_light)
+	_px(cx - 1, top_y, 2, 1, cap_light)
+
+	# Peaked visor & cast forehead shadow (keeps brows at top_y+22 clear)
+	_px(cx - 17, top_y + 11, 34, 4, cap_dark)
+	_px(cx - 16, top_y + 12, 32, 2, cap_light)
+	_px(cx - 15, top_y + 14, 30, 2, cap_dark)
+	_px(cx - 14, top_y + 16, 28, 2, skin_shadow)
+
+	_draw_facial_expression(cx, top_y + 28, top_y + 42, expr, hair_dark, skin_shadow, lip_col)
+
+	if _cassette_on_counter and _state == ActorState.IDLE:
+		_draw_counter_cassette(cx, skin_col, skin_shadow, jacket_main, jacket_shadow, outline, expr)
+
+
+func _draw_zehra_closeup(cx: int, top_y: int, expr: String) -> void:
+	var outline := Color("#16110A")
+	var vest_shadow := Color("#3B331E").lerp(dark_color, 0.22)
+	var vest_main := Color("#54482B").lerp(mid_color, 0.20)
+	var vest_light := Color("#73633D").lerp(rain_color, 0.20)
+	var turtleneck_dark := Color("#1D1916")
+	var turtleneck_rib := Color("#2E2822")
+	var scarf_shadow := Color("#8C621F").lerp(dark_color, 0.18)
+	var scarf_main := Color("#C48A2D").lerp(glow_color, 0.18)
+	var scarf_light := Color("#E8B64C").lerp(glow_color, 0.24)
+	var silver_col := Color("#D8DEE8")
+	var hair_dark := Color("#2B2624")
+	var hair_silver := Color("#B8BDC7")
+	var skin_col := Color("#CCA588")
+	var skin_shadow := Color("#997257")
+	var lip_col := Color("#945D58")
+
+	# Olive-brown corduroy projectionist vest over dark turtleneck (y: 140..184, 88px wide)
+	_px_body(cx - 32, top_y + 56, 64, 8, outline)
+	_px_body(cx - 44, top_y + 63, 88, 37, outline)
+	_px_body(cx - 31, top_y + 57, 62, 8, vest_main)
+	_px_body(cx - 43, top_y + 64, 86, 36, vest_main)
+
+	_px_body(cx - 30, top_y + 57, 11, 2, vest_light)
+	_px_body(cx + 19, top_y + 57, 11, 2, vest_light)
+	for vx in range(cx - 39, cx + 40, 4):
+		_px_body(vx, top_y + 66, 1, 34, vest_shadow)
+
+	# Dark turtleneck throat & chest V-opening
+	_px_body(cx - 10, top_y + 50, 20, 14, turtleneck_dark)
+	_px_body(cx - 8, top_y + 52, 16, 1, turtleneck_rib)
+	_px_body(cx - 8, top_y + 55, 16, 1, turtleneck_rib)
+	_px_body(cx - 12, top_y + 64, 24, 36, turtleneck_dark)
+	_px_body(cx - 14, top_y + 57, 4, 22, vest_light)
+	_px_body(cx + 10, top_y + 57, 4, 22, vest_light)
+
+	# Projectionist chest pocket with silver reel pin & horn buttons
+	_px_body(cx - 28, top_y + 70, 12, 13, vest_shadow)
+	_px_body(cx - 27, top_y + 71, 10, 2, vest_light)
+	_px_body(cx - 25, top_y + 68, 2, 4, silver_col)
+	_px_body(cx - 1, top_y + 76, 2, 24, outline)
+	_px_body(cx - 1, top_y + 80, 2, 2, Color("#D9A84E"))
+	_px_body(cx - 1, top_y + 90, 2, 2, Color("#D9A84E"))
+
+	# Warm amber/ochre draped headscarf/beret tucked behind ears
+	_px(cx - 15, top_y, 30, 4, outline)
+	_px(cx - 18, top_y + 4, 36, 12, outline)
+	_px(cx - 19, top_y + 13, 5, 15, scarf_shadow)
+	_px(cx + 14, top_y + 13, 5, 15, scarf_shadow)
+
+	_px(cx - 14, top_y + 1, 28, 4, scarf_main)
+	_px(cx - 17, top_y + 5, 34, 10, scarf_main)
+	_px(cx - 13, top_y + 3, 18, 3, scarf_light)
+	_px(cx - 15, top_y + 9, 26, 2, scarf_shadow)
+	_px(cx - 18, top_y + 14, 3, 13, scarf_main)
+	_px(cx + 15, top_y + 14, 3, 13, scarf_main)
+
+	# Ears & small silver hoop pixels
+	_px(cx - 16, top_y + 28, 3, 6, skin_shadow)
+	_px(cx + 13, top_y + 28, 3, 6, skin_shadow)
+	_px(cx - 16, top_y + 33, 2, 3, silver_col)
+	_px(cx - 15, top_y + 34, 1, 1, skin_shadow)
+	_px(cx + 14, top_y + 33, 2, 3, silver_col)
+	_px(cx + 14, top_y + 34, 1, 1, skin_shadow)
+
+	# Neck & face (28x36 px: cx-14..cx+14, y: top_y+13..top_y+49)
+	_px(cx - 14, top_y + 13, 28, 27, skin_col)
+	_px(cx - 11, top_y + 40, 22, 5, skin_col)
+	_px(cx - 7, top_y + 45, 14, 4, skin_col)
+	_px(cx - 4, top_y + 48, 8, 2, skin_shadow)
+	_px(cx, top_y + 33, 2, 4, skin_shadow)
+
+	# Silver-grey hair wisps peeking under scarf edge
+	_px(cx - 14, top_y + 12, 6, 4, hair_silver)
+	_px(cx + 8, top_y + 12, 6, 4, hair_silver)
+	_px(cx - 15, top_y + 16, 2, 11, hair_dark)
+	_px(cx + 13, top_y + 16, 2, 11, hair_dark)
+
+	# Warm weathered cheek & forehead lines
+	_px(cx - 7, top_y + 17, 14, 1, skin_shadow)
+	_px(cx - 11, top_y + 35, 2, 4, skin_shadow)
+	_px(cx + 9, top_y + 35, 2, 4, skin_shadow)
+	_px(cx - 10, top_y + 39, 1, 2, skin_shadow)
+	_px(cx + 9, top_y + 39, 1, 2, skin_shadow)
+
+	_draw_facial_expression(cx, top_y + 28, top_y + 42, expr, hair_dark, skin_shadow, lip_col)
+
+	if _cassette_on_counter and _state == ActorState.IDLE:
+		_draw_counter_cassette(cx, skin_col, skin_shadow, vest_main, vest_shadow, outline, expr)

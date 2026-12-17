@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://s7hqaycfkj86" path="res://scripts/upper_scene_view.gd" id="2_upper"]
 [ext_resource type="Shader" uid="uid://85cgjoqjq1re" path="res://shaders/aura_palette_swap.gdshader" id="3_shader"]
 [ext_resource type="Script" uid="uid://ci2wg2fjh0ymx" path="res://scripts/shop_actor_overlay.gd" id="4_actor"]
-[ext_resource type="Script" path="res://scripts/speech_bubble_view.gd" id="5_bubble"]
+[ext_resource type="Script" uid="uid://c7wmi2wu8px0s" path="res://scripts/speech_bubble_view.gd" id="5_bubble"]
 [ext_resource type="Script" uid="uid://7j5tq32hevw0" path="res://scripts/tape_state_machine.gd" id="7_deck"]
 [ext_resource type="Script" uid="uid://ckyk5t68rfovs" path="res://scripts/cassette_bay_view.gd" id="8_cassette"]
 [ext_resource type="Script" uid="uid://caskskoiyfsmg" path="res://scripts/oscilloscope_view.gd" id="9_osc"]

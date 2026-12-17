@@ -1,0 +1,153 @@
+{
+	"case_id": "test_case_06",
+	"case_number": 2,
+	"night": 2,
+	"clock": "02:45",
+	"visitor_style": "nevin",
+	"visitor_name_key": "CASE06_VISITOR_NAME",
+	"intro_dialogue_key": "CASE06_INTRO_DIALOGUE",
+	"actor_sprite_path": "res://assets/sprites/visitors/nevin_actor.png",
+	"actor_expression_paths": {
+		"neutral": "res://assets/sprites/visitors/nevin_neutral.png",
+		"happy": "res://assets/sprites/visitors/nevin_happy.png",
+		"sad": "res://assets/sprites/visitors/nevin_sad.png",
+		"angry": "res://assets/sprites/visitors/nevin_angry.png",
+		"scared": "res://assets/sprites/visitors/nevin_scared.png"
+	},
+	"intro_mood": "neutral",
+	"intro_choices": [
+		{
+			"id": "choice_a",
+			"label_key": "CASE06_CHOICE_A",
+			"reply_dialogue_key": "CASE06_REPLY_A",
+			"reply_mood": "happy"
+		},
+		{
+			"id": "choice_b",
+			"label_key": "CASE06_CHOICE_B",
+			"reply_dialogue_key": "CASE06_REPLY_B",
+			"reply_mood": "sad"
+		}
+	],
+	"aura": "violet_haze",
+	"base_freq": 5.65,
+	"initial_freq_step": 0,
+	"target_freq_step": 2,
+	"overheat_seconds": 0.0,
+	"total_duration": "03:15",
+	"initial_frame_index": 0,
+	"action_minigames": {
+		"FREQ": "rem_pulse",
+		"PATCH": [
+			"voltage_balance",
+			"micro_solder"
+		],
+		"CUT": "micro_solder",
+		"COPY": "voltage_balance"
+	},
+	"frames": [
+		{
+			"id": "frame_01",
+			"timecode": "00:16",
+			"title_key": "CASE06_FRAME_1",
+			"visual_type": "switchboard_desk",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_02",
+			"timecode": "00:54",
+			"title_key": "CASE06_FRAME_2",
+			"visual_type": "mirror_hall",
+			"is_anomaly": false,
+			"false_anomaly": true,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_03",
+			"timecode": "01:38",
+			"title_key": "CASE06_FRAME_3",
+			"visual_type": "corridor",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		},
+		{
+			"id": "frame_04",
+			"timecode": "02:22",
+			"title_key": "CASE06_FRAME_4",
+			"visual_type": "switchboard_cord_anomaly",
+			"is_anomaly": true,
+			"false_anomaly": false,
+			"anomaly_type": "violet_switchboard"
+		},
+		{
+			"id": "frame_05",
+			"timecode": "03:04",
+			"title_key": "CASE06_FRAME_5",
+			"visual_type": "platform",
+			"is_anomaly": false,
+			"false_anomaly": false,
+			"anomaly_type": "none"
+		}
+	],
+	"outcomes": {
+		"PATCH": {
+			"result_id": "PATCH",
+			"dialogue_key": "CASE06_OUTCOME_PATCH",
+			"morning_key": "CASE06_MORNING_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#39D98A",
+			"mood": "happy"
+		},
+		"CUT": {
+			"result_id": "CUT",
+			"dialogue_key": "CASE06_OUTCOME_CUT",
+			"morning_key": "CASE06_MORNING_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#E09F3E",
+			"mood": "sad"
+		},
+		"COPY": {
+			"result_id": "COPY",
+			"dialogue_key": "CASE06_OUTCOME_COPY",
+			"morning_key": "CASE06_MORNING_COPY",
+			"status_key": "STATUS_DONE_SECRET",
+			"status_color": "#D4A5FF",
+			"mood": "sad"
+		},
+		"COPY_PATCH": {
+			"result_id": "COPY_PATCH",
+			"dialogue_key": "CASE06_OUTCOME_COPY_PATCH",
+			"morning_key": "CASE06_MORNING_COPY_PATCH",
+			"status_key": "STATUS_DONE_SUCCESS",
+			"status_color": "#D4A5FF",
+			"mood": "happy"
+		},
+		"COPY_CUT": {
+			"result_id": "COPY_CUT",
+			"dialogue_key": "CASE06_OUTCOME_COPY_CUT",
+			"morning_key": "CASE06_MORNING_COPY_CUT",
+			"status_key": "STATUS_DONE_PARTIAL",
+			"status_color": "#D4A5FF",
+			"mood": "sad"
+		},
+		"WRONG_FRAME": {
+			"result_id": "WRONG_FRAME",
+			"dialogue_key": "CASE06_OUTCOME_WRONG_FRAME",
+			"morning_key": "CASE06_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "angry"
+		},
+		"UNTOUCHED": {
+			"result_id": "UNTOUCHED",
+			"dialogue_key": "CASE06_OUTCOME_UNTOUCHED",
+			"morning_key": "CASE06_MORNING_FAIL",
+			"status_key": "STATUS_DONE_FAIL",
+			"status_color": "#FF3B4E",
+			"mood": "sad"
+		}
+	}
+}

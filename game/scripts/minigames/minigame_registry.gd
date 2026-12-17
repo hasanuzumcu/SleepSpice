@@ -4,8 +4,10 @@ extends RefCounted
 const SpliceWiresMinigameScript := preload("res://scripts/minigames/splice_wires_minigame.gd")
 const PrecisionCutMinigameScript := preload("res://scripts/minigames/precision_cut_minigame.gd")
 const WaveSyncMinigameScript := preload("res://scripts/minigames/wave_sync_minigame.gd")
+const FREQ_LOCK_POOL: Array[String] = ["wave_sync", "rem_pulse", "voltage_balance", "gear_align"]
 
 var _entries: Dictionary = {}
+var _last_bag_id: String = ""
 
 
 func _init() -> void:
@@ -81,6 +83,63 @@ func _register_builtin_minigames() -> void:
 		"#39D98A",
 		{
 			"seal_seconds": 2.5
+		}
+	)
+	register_minigame(
+		"voltage_balance",
+		"res://scripts/minigames/voltage_balance_minigame.gd",
+		"MG_VOLT_TITLE",
+		"MG_VOLT_HINT",
+		"#F4C95D",
+		{
+			"auto_lock_sec": 0.5
+		}
+	)
+	register_minigame(
+		"micro_solder",
+		"res://scripts/minigames/micro_solder_minigame.gd",
+		"MG_SOLDER_TITLE",
+		"MG_SOLDER_HINT",
+		"#E09F3E",
+		{
+			"joint_count": 3,
+			"max_burns": 2,
+			"heat_speed": 0.78
+		}
+	)
+	register_minigame(
+		"gear_align",
+		"res://scripts/minigames/gear_align_minigame.gd",
+		"MG_GEAR_TITLE",
+		"MG_GEAR_HINT",
+		"#39D98A",
+		{
+			"scramble_steps": 3
+		}
+	)
+	register_minigame(
+		"rem_pulse",
+		"res://scripts/minigames/rem_pulse_minigame.gd",
+		"MG_REM_TITLE",
+		"MG_REM_HINT",
+		"#D4A5FF",
+		{
+			"required_hits": 4,
+			"max_misses": 2,
+			"scroll_speed": 88.0,
+			"window_width": 32.0
+		}
+	)
+	register_minigame(
+		"static_patch",
+		"res://scripts/minigames/static_patch_minigame.gd",
+		"MG_STATIC_TITLE",
+		"MG_STATIC_HINT",
+		"#FF4D4D",
+		{
+			"leak_count": 6,
+			"growth_rate": 0.34,
+			"spawn_interval": 0.78
 		}
 	)
 
@@ -196,6 +255,184 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 				merged["sequence_length"] = mini(5, int(merged.get("sequence_length", 4)) + 1)
 		"head_clean":
 			merged["scrub_power"] = maxf(0.030, float(merged.get("scrub_power", 0.042)) - float(mini(diff_lvl, 4)) * 0.002)
+		"voltage_balance":
+			merged["difficulty_level"] = diff_lvl
+		"micro_solder":
+			var heat_speed := float(merged.get("heat_speed", 0.78))
+			heat_speed *= (1.0 + float(mini(diff_lvl, 4)) * 0.06)
+			var zone_max := float(merged.get("zone_max", 0.88))
+			zone_max = maxf(0.80, zone_max - float(mini(diff_lvl, 4)) * 0.015)
+			merged["heat_speed"] = heat_speed
+			merged["zone_max"] = zone_max
+		"gear_align":
+			var scramble := int(merged.get("scramble_steps", 3))
+			merged["scramble_steps"] = clampi(scramble + mini(diff_lvl, 3), 3, 6)
+		"rem_pulse":
+			var scroll_spd := float(merged.get("scroll_speed", 88.0))
+			scroll_spd *= (1.0 + float(mini(diff_lvl, 5)) * 0.07)
+			var win_w := float(merged.get("window_width", 32.0))
+			win_w = maxf(26.0, win_w - float(mini(diff_lvl, 4)) * 1.0)
+			if GameState.has_upgrade("precision_scope"):
+				win_w *= 1.25
+				merged["scope_upgraded"] = true
+			merged["scroll_speed"] = scroll_spd
+			merged["window_width"] = win_w
+		"static_patch":
+			var rate := float(merged.get("growth_rate", 0.34))
+			rate *= (1.0 + float(mini(diff_lvl, 5)) * 0.07)
+			if GameState.has_upgrade("dual_reel_motor"):
+				rate *= 0.80
+				merged["motor_upgraded"] = true
+			merged["growth_rate"] = rate
+
+
+func build_dynamic_night_actions(
+	case_data: Dictionary,
+	night_num: int,
+	bag: Array[String],
+	rng: RandomNumberGenerator
+) -> Dictionary:
+	var active_rng := rng
+	if active_rng == null:
+		active_rng = RandomNumberGenerator.new()
+		active_rng.randomize()
+
+	var actions: Dictionary = {}
+	var is_overheat := float(case_data.get("overheat_seconds", 0.0)) > 0.0
+	var is_head_dirty := bool(case_data.get("head_dirty", false))
+	var init_step := int(case_data.get("initial_freq_step", 1))
+	var target_step := int(case_data.get("target_freq_step", 1))
+	var used_in_case: Array[String] = []
+
+	if is_head_dirty:
+		actions["FREQ"] = "head_clean"
+		used_in_case.append("head_clean")
+	elif init_step != target_step:
+		var freq_id := _draw_from_bag(bag, active_rng, FREQ_LOCK_POOL, used_in_case)
+		actions["FREQ"] = freq_id
+		used_in_case.append(freq_id)
+
+	var patch_two_stage := false
+	if is_overheat:
+		patch_two_stage = (active_rng.randf() < 0.35)
+	else:
+		var patch_chance := 0.75 if night_num <= 3 else 0.85
+		patch_two_stage = (active_rng.randf() < patch_chance)
+
+	if patch_two_stage:
+		var p1 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(p1)
+		var p2 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(p2)
+		actions["PATCH"] = [p1, p2]
+	else:
+		var p1 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(p1)
+		actions["PATCH"] = p1
+
+	var cut_two_stage := false
+	if not is_overheat and night_num >= 4:
+		var cut_chance := minf(0.75, 0.45 + float(night_num - 4) * 0.12)
+		cut_two_stage = (active_rng.randf() < cut_chance)
+
+	if cut_two_stage:
+		var c1 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(c1)
+		var c2 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(c2)
+		actions["CUT"] = [c1, c2]
+	else:
+		var c1 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(c1)
+		actions["CUT"] = c1
+
+	var copy_two_stage := false
+	if not is_overheat and night_num >= 4:
+		var copy_chance := minf(0.70, 0.40 + float(night_num - 4) * 0.12)
+		copy_two_stage = (active_rng.randf() < copy_chance)
+
+	if copy_two_stage:
+		var k1 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(k1)
+		var k2 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(k2)
+		actions["COPY"] = [k1, k2]
+	else:
+		var k1 := _draw_from_bag(bag, active_rng, [], used_in_case)
+		used_in_case.append(k1)
+		actions["COPY"] = k1
+
+	return actions
+
+
+func _refill_and_shuffle_bag(bag: Array[String], rng: RandomNumberGenerator) -> void:
+	bag.clear()
+	for id_str in get_registered_ids():
+		bag.append(id_str)
+	for i in range(bag.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := bag[i]
+		bag[i] = bag[j]
+		bag[j] = tmp
+	if bag.size() > 1 and bag[bag.size() - 1] == _last_bag_id:
+		var swap_idx := rng.randi_range(0, bag.size() - 2)
+		var tmp := bag[bag.size() - 1]
+		bag[bag.size() - 1] = bag[swap_idx]
+		bag[swap_idx] = tmp
+
+
+func _draw_from_bag(
+	bag: Array[String],
+	rng: RandomNumberGenerator,
+	allowed_pool: Array[String] = [],
+	avoid_ids: Array[String] = []
+) -> String:
+	if bag.is_empty():
+		_refill_and_shuffle_bag(bag, rng)
+
+	for i in range(bag.size() - 1, -1, -1):
+		var cand := bag[i]
+		if not allowed_pool.is_empty() and not allowed_pool.has(cand):
+			continue
+		if avoid_ids.has(cand) or cand == _last_bag_id:
+			continue
+		bag.remove_at(i)
+		_last_bag_id = cand
+		return cand
+
+	if not allowed_pool.is_empty():
+		var pool_cands: Array[String] = []
+		for cand in allowed_pool:
+			if not avoid_ids.has(cand) and cand != _last_bag_id:
+				pool_cands.append(cand)
+		if pool_cands.is_empty():
+			for cand in allowed_pool:
+				if not avoid_ids.has(cand):
+					pool_cands.append(cand)
+		if pool_cands.is_empty():
+			pool_cands = allowed_pool.duplicate()
+		var picked := pool_cands[rng.randi_range(0, pool_cands.size() - 1)]
+		_last_bag_id = picked
+		return picked
+
+	var old_items := bag.duplicate()
+	var fresh: Array[String] = []
+	_refill_and_shuffle_bag(fresh, rng)
+	bag.clear()
+	bag.append_array(fresh)
+	for old_item in old_items:
+		bag.append(old_item)
+
+	for i in range(bag.size() - 1, -1, -1):
+		var cand := bag[i]
+		if not avoid_ids.has(cand) and cand != _last_bag_id:
+			bag.remove_at(i)
+			_last_bag_id = cand
+			return cand
+
+	var fallback := String(bag.pop_back()) if not bag.is_empty() else "splice_wires"
+	_last_bag_id = fallback
+	return fallback
 
 
 func resolve_for_action(action_id: String, case_data: Dictionary, frame_data: Dictionary = {}) -> Dictionary:

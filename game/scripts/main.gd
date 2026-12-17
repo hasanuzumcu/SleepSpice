@@ -4,13 +4,41 @@ const ShiftLogOverlayScript := preload("res://scripts/shift_log_overlay.gd")
 const MorningNotesOverlayScript := preload("res://scripts/morning_notes_overlay.gd")
 const ShopOverlayScript := preload("res://scripts/shop_overlay.gd")
 const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
+const MinigameRegistryScript := preload("res://scripts/minigames/minigame_registry.gd")
 
-const NIGHT_CASE_PATHS: Array[String] = [
+const NIGHT_1_CASE_PATHS: Array[String] = [
 	"res://data/cases/test_case_01.json",
 	"res://data/cases/test_case_02.json",
 	"res://data/cases/test_case_03.json",
 	"res://data/cases/test_case_04.json"
 ]
+const NIGHT_2_CASE_PATHS: Array[String] = [
+	"res://data/cases/test_case_05.json",
+	"res://data/cases/test_case_06.json",
+	"res://data/cases/test_case_07.json",
+	"res://data/cases/test_case_08.json"
+]
+const AURA_ORDER: Array[String] = [
+	"midnight_blue",
+	"violet_haze",
+	"crimson_alert",
+	"amber_fog"
+]
+const AURA_CASE_PAIRS := {
+	"midnight_blue": ["res://data/cases/test_case_01.json", "res://data/cases/test_case_05.json"],
+	"violet_haze": ["res://data/cases/test_case_02.json", "res://data/cases/test_case_06.json"],
+	"crimson_alert": ["res://data/cases/test_case_03.json", "res://data/cases/test_case_07.json"],
+	"amber_fog": ["res://data/cases/test_case_04.json", "res://data/cases/test_case_08.json"]
+}
+const NIGHT3_AURA_ORDERS := [
+	["violet_haze", "midnight_blue", "crimson_alert", "amber_fog"],
+	["amber_fog", "crimson_alert", "violet_haze", "midnight_blue"],
+	["midnight_blue", "amber_fog", "violet_haze", "crimson_alert"],
+	["violet_haze", "amber_fog", "crimson_alert", "midnight_blue"],
+	["amber_fog", "violet_haze", "midnight_blue", "crimson_alert"],
+	["midnight_blue", "crimson_alert", "amber_fog", "violet_haze"]
+]
+const SHIFT_CLOCK_SLOTS: Array[String] = ["01:15", "02:45", "04:10", "05:30"]
 const BASE_WIDTH := 270
 const BASE_HEIGHT := 480
 const AURA_TRANSITION_SEC := 1.5
@@ -33,9 +61,15 @@ var _case_seq_id: int = 0
 var _awaiting_exit_advance: bool = false
 var _post_handover_dlg_key: String = ""
 var _post_handover_mood: String = "neutral"
+var _active_night_cases: Array[Dictionary] = []
+var _minigame_bag: Array[String] = []
+var _rng := RandomNumberGenerator.new()
+var _night_registry: RefCounted = null
 
 
 func _ready() -> void:
+	_rng.randomize()
+	_night_registry = MinigameRegistryScript.new()
 	get_viewport().size_changed.connect(_center_safe_frame)
 	_center_safe_frame()
 	_setup_overlays()
@@ -48,7 +82,8 @@ func _ready() -> void:
 
 	GameState.begin_night_shift()
 	current_case_idx = 0
-	_prepare_boot_backdrop(NIGHT_CASE_PATHS[current_case_idx])
+	var preview_night := maxi(1, int(SaveManager.get_save_preview().get("current_night", 1)))
+	_prepare_boot_backdrop(preview_night)
 	_set_deck_interactive(false)
 	shift_log_overlay.call("open_logbook")
 
@@ -61,6 +96,7 @@ func _setup_overlays() -> void:
 	shift_log_overlay.visible = false
 	shift_log_overlay.connect("shift_started", _on_shift_started)
 	shift_log_overlay.connect("continue_shift_requested", _on_continue_shift_requested)
+	shift_log_overlay.connect("debug_skip_night2_requested", _on_debug_skip_night2_requested)
 	safe_frame.add_child(shift_log_overlay)
 
 	morning_notes_overlay = MorningNotesOverlayScript.new()
@@ -89,14 +125,37 @@ func _setup_overlays() -> void:
 func _on_shift_started() -> void:
 	GameState.reset_full_campaign(true)
 	SaveManager.save_game()
+	_minigame_bag.clear()
+	_prepare_night_playlist(GameState.current_night)
 	current_case_idx = 0
-	_load_case_from_json(NIGHT_CASE_PATHS[0], false)
+	if not _active_night_cases.is_empty():
+		_load_case_dict(_active_night_cases[0], false)
 
 
 func _on_continue_shift_requested() -> void:
 	GameState.begin_night_shift()
+	_prepare_night_playlist(GameState.current_night)
 	current_case_idx = 0
-	_load_case_from_json(NIGHT_CASE_PATHS[0], false)
+	if not _active_night_cases.is_empty():
+		_load_case_dict(_active_night_cases[0], false)
+
+
+func _on_debug_skip_night2_requested() -> void:
+	_kill_advance_tween()
+	GameState.current_night = 2
+	if GameState.get_total_patch_stock() < 3:
+		for def in GameState.PATCH_DEFS:
+			var pid := String(def["id"])
+			var cur := GameState.get_patch_stock(pid)
+			if cur < GameState.INITIAL_PATCH_STOCK:
+				GameState.add_patch(pid, GameState.INITIAL_PATCH_STOCK - cur)
+	GameState.night_changed.emit(2)
+	GameState.begin_night_shift()
+	SaveManager.save_game()
+	_prepare_night_playlist(2)
+	current_case_idx = 0
+	if not _active_night_cases.is_empty():
+		_load_case_dict(_active_night_cases[0], false)
 
 
 func _on_shop_requested() -> void:
@@ -107,8 +166,10 @@ func _on_next_night_requested() -> void:
 	_kill_advance_tween()
 	GameState.advance_to_next_night()
 	SaveManager.save_game()
+	_prepare_night_playlist(GameState.current_night)
 	current_case_idx = 0
-	_load_case_from_json(NIGHT_CASE_PATHS[0], true)
+	if not _active_night_cases.is_empty():
+		_load_case_dict(_active_night_cases[0], true)
 
 
 func _set_deck_interactive(enabled: bool) -> void:
@@ -118,20 +179,101 @@ func _set_deck_interactive(enabled: bool) -> void:
 		tape_strip.set("interaction_locked", not enabled)
 
 
-func _prepare_boot_backdrop(path: String) -> void:
+func _prepare_boot_backdrop(night_num: int) -> void:
 	var aura_id := "midnight_blue"
 	var clock_str := "01:15"
-	if FileAccess.file_exists(path):
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			var data := parsed as Dictionary
-			aura_id = String(data.get("aura", aura_id))
-			clock_str = String(data.get("clock", clock_str))
-	upper_scene.call("set_header_info", GameState.current_night, clock_str)
+	var preview_case := _get_preview_case_for_night(night_num)
+	if not preview_case.is_empty():
+		aura_id = String(preview_case.get("aura", aura_id))
+		clock_str = String(preview_case.get("clock", clock_str))
+	upper_scene.call("set_header_info", night_num, clock_str)
 	upper_scene.call("set_aura_immediate", aura_id)
 	upper_scene.call("hide_visitor_immediate")
 	upper_scene.call("hide_dialogue")
 	upper_scene.call("set_cassette_on_counter", false, false)
+
+
+func _get_preview_case_for_night(night_num: int) -> Dictionary:
+	if night_num <= 1:
+		return _read_case_dict(NIGHT_1_CASE_PATHS[0])
+	if night_num == 2:
+		var n2_case := _read_case_dict(NIGHT_2_CASE_PATHS[0])
+		return n2_case if not n2_case.is_empty() else _read_case_dict(NIGHT_1_CASE_PATHS[0])
+	var aura_order := _get_night_aura_order(night_num)
+	var first_aura := String(aura_order[0])
+	var aura_idx := AURA_ORDER.find(first_aura)
+	var pair: Array = AURA_CASE_PAIRS.get(first_aura, [])
+	if pair.is_empty():
+		return _read_case_dict(NIGHT_1_CASE_PATHS[0])
+	var pair_idx := (night_num + aura_idx) % pair.size()
+	var preview := _read_case_dict(String(pair[pair_idx]))
+	if preview.is_empty():
+		return _read_case_dict(NIGHT_1_CASE_PATHS[0])
+	preview["clock"] = SHIFT_CLOCK_SLOTS[0]
+	return preview
+
+
+func _get_night_aura_order(night_num: int) -> Array:
+	var idx := posmod(night_num - 3, NIGHT3_AURA_ORDERS.size())
+	return NIGHT3_AURA_ORDERS[idx]
+
+
+func _prepare_night_playlist(night_num: int) -> void:
+	_active_night_cases.clear()
+	if _night_registry == null:
+		_night_registry = MinigameRegistryScript.new()
+
+	if night_num <= 1:
+		for path in NIGHT_1_CASE_PATHS:
+			var case_dict := _read_case_dict(path)
+			if not case_dict.is_empty():
+				_active_night_cases.append(case_dict)
+		return
+
+	if night_num == 2:
+		for path in NIGHT_2_CASE_PATHS:
+			var case_dict := _read_case_dict(path)
+			if not case_dict.is_empty():
+				_active_night_cases.append(case_dict)
+		return
+
+	var aura_order := _get_night_aura_order(night_num)
+	for i in range(aura_order.size()):
+		var aura_id := String(aura_order[i])
+		var aura_idx := AURA_ORDER.find(aura_id)
+		var pair: Array = AURA_CASE_PAIRS.get(aura_id, [])
+		if pair.is_empty():
+			continue
+		var pair_idx := (night_num + aura_idx) % pair.size()
+		var case_dict := _read_case_dict(String(pair[pair_idx]))
+		if case_dict.is_empty():
+			continue
+		case_dict["case_number"] = i + 1
+		case_dict["night"] = night_num
+		case_dict["clock"] = SHIFT_CLOCK_SLOTS[i]
+		if _night_registry != null and _night_registry.has_method("build_dynamic_night_actions"):
+			var dynamic_actions: Variant = _night_registry.call(
+				"build_dynamic_night_actions",
+				case_dict,
+				night_num,
+				_minigame_bag,
+				_rng
+			)
+			if dynamic_actions is Dictionary and not (dynamic_actions as Dictionary).is_empty():
+				case_dict["action_minigames"] = dynamic_actions
+		_active_night_cases.append(case_dict)
+
+
+func _read_case_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		push_error("Missing case JSON: " + path)
+		return {}
+	var raw := FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(raw)
+	if not (parsed is Dictionary):
+		push_error("Invalid case JSON: " + path)
+		return {}
+	return (parsed as Dictionary).duplicate(true)
 
 
 func _center_safe_frame() -> void:
@@ -143,20 +285,22 @@ func _center_safe_frame() -> void:
 
 
 func _load_case_from_json(path: String, smooth_aura: bool = false) -> void:
-	if not FileAccess.file_exists(path):
-		push_error("Missing case JSON: " + path)
+	var parsed := _read_case_dict(path)
+	if parsed.is_empty():
 		return
-	var raw := FileAccess.get_file_as_string(path)
-	var parsed: Variant = JSON.parse_string(raw)
-	if not (parsed is Dictionary):
-		push_error("Invalid case JSON: " + path)
+	_load_case_dict(parsed, smooth_aura)
+
+
+func _load_case_dict(case_dict: Dictionary, smooth_aura: bool = false) -> void:
+	if case_dict.is_empty():
+		push_error("Empty case dictionary.")
 		return
 
 	_case_seq_id += 1
 	_awaiting_exit_advance = false
 	_kill_advance_tween()
 
-	active_case = parsed as Dictionary
+	active_case = case_dict.duplicate(true)
 	var aura_id := String(active_case.get("aura", "midnight_blue"))
 	var clock_str := String(active_case.get("clock", "01:15"))
 	var visitor_style := String(active_case.get("visitor_style", "leyla"))
@@ -282,9 +426,9 @@ func _on_visitor_exited() -> void:
 
 
 func _advance_night_sequence() -> void:
-	if current_case_idx + 1 < NIGHT_CASE_PATHS.size():
+	if current_case_idx + 1 < _active_night_cases.size():
 		current_case_idx += 1
-		_load_case_from_json(NIGHT_CASE_PATHS[current_case_idx], true)
+		_load_case_dict(_active_night_cases[current_case_idx], true)
 	else:
 		_open_morning_notes()
 
