@@ -257,6 +257,31 @@ def gen_overheat_beep() -> list[float]:
 	return out
 
 
+def gen_speech_tick() -> list[float]:
+	"""Soft, warm muffled retro speech/typewriter blip (~24 ms)."""
+	rng = random.Random(606)
+	n = int(SAMPLE_RATE * 0.024)
+	out: list[float] = []
+	lp = 0.0
+	phase = 0.0
+	for i in range(n):
+		t = i / float(SAMPLE_RATE)
+		progress = i / float(max(1, n - 1))
+		freq = 660.0 - 120.0 * progress
+		phase += TWO_PI * freq / float(SAMPLE_RATE)
+
+		att = min(1.0, t / 0.003)
+		rel = min(1.0, (n - i) / (SAMPLE_RATE * 0.003))
+		env = att * rel * math.exp(-t * 155.0)
+
+		woody = 0.78 * math.sin(phase) + 0.22 * math.sin(phase * 2.0)
+		tap = 0.10 * rng.uniform(-1.0, 1.0) * math.exp(-t * 420.0)
+		raw = (woody + tap) * env
+		lp += 0.34 * (raw - lp)
+		out.append(quantize_lofi(lp, 96))
+	return out
+
+
 def main() -> None:
 	repo_root = Path(__file__).resolve().parent.parent
 	audio_dir = repo_root / "game" / "assets" / "audio"
@@ -270,6 +295,7 @@ def main() -> None:
 		("play_ok.wav", gen_play_ok(), 0.80),
 		("play_fail.wav", gen_play_fail(), 0.78),
 		("overheat_beep.wav", gen_overheat_beep(), 0.72),
+		("speech_tick.wav", gen_speech_tick(), 0.62),
 	]
 
 	for filename, samples, gain in specs:

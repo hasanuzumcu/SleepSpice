@@ -7,7 +7,28 @@
 	"visitor_name_key": "CASE01_VISITOR_NAME",
 	"intro_dialogue_key": "CASE01_INTRO_DIALOGUE",
 	"actor_sprite_path": "res://assets/sprites/visitors/leyla_actor.png",
-	"portrait_path": "res://assets/sprites/visitors/leyla_portrait.png",
+	"actor_expression_paths": {
+		"neutral": "res://assets/sprites/visitors/leyla_neutral.png",
+		"happy": "res://assets/sprites/visitors/leyla_happy.png",
+		"sad": "res://assets/sprites/visitors/leyla_sad.png",
+		"angry": "res://assets/sprites/visitors/leyla_angry.png",
+		"scared": "res://assets/sprites/visitors/leyla_scared.png"
+	},
+	"intro_mood": "neutral",
+	"intro_choices": [
+		{
+			"id": "choice_a",
+			"label_key": "CASE01_CHOICE_A",
+			"reply_dialogue_key": "CASE01_REPLY_A",
+			"reply_mood": "happy"
+		},
+		{
+			"id": "choice_b",
+			"label_key": "CASE01_CHOICE_B",
+			"reply_dialogue_key": "CASE01_REPLY_B",
+			"reply_mood": "sad"
+		}
+	],
 	"aura": "midnight_blue",
 	"base_freq": 4.20,
 	"initial_freq_step": 1,
@@ -77,7 +98,7 @@
 			"morning_key": "CASE01_MORNING_PATCH",
 			"status_key": "STATUS_DONE_SUCCESS",
 			"status_color": "#39D98A",
-			"mood": "relieved"
+			"mood": "happy"
 		},
 		"CUT": {
 			"result_id": "CUT",
@@ -85,7 +106,7 @@
 			"morning_key": "CASE01_MORNING_CUT",
 			"status_key": "STATUS_DONE_PARTIAL",
 			"status_color": "#E09F3E",
-			"mood": "hollow"
+			"mood": "sad"
 		},
 		"COPY": {
 			"result_id": "COPY",
@@ -93,7 +114,7 @@
 			"morning_key": "CASE01_MORNING_COPY",
 			"status_key": "STATUS_DONE_SECRET",
 			"status_color": "#D4A5FF",
-			"mood": "anxious"
+			"mood": "sad"
 		},
 		"COPY_PATCH": {
 			"result_id": "COPY_PATCH",
@@ -101,7 +122,7 @@
 			"morning_key": "CASE01_MORNING_COPY_PATCH",
 			"status_key": "STATUS_DONE_SUCCESS",
 			"status_color": "#D4A5FF",
-			"mood": "relieved"
+			"mood": "happy"
 		},
 		"COPY_CUT": {
 			"result_id": "COPY_CUT",
@@ -109,7 +130,7 @@
 			"morning_key": "CASE01_MORNING_COPY_CUT",
 			"status_key": "STATUS_DONE_PARTIAL",
 			"status_color": "#D4A5FF",
-			"mood": "hollow"
+			"mood": "sad"
 		},
 		"WRONG_FRAME": {
 			"result_id": "WRONG_FRAME",
@@ -117,7 +138,7 @@
 			"morning_key": "CASE01_MORNING_FAIL",
 			"status_key": "STATUS_DONE_FAIL",
 			"status_color": "#FF3B4E",
-			"mood": "anxious"
+			"mood": "angry"
 		},
 		"UNTOUCHED": {
 			"result_id": "UNTOUCHED",
@@ -125,7 +146,7 @@
 			"morning_key": "CASE01_MORNING_FAIL",
 			"status_key": "STATUS_DONE_FAIL",
 			"status_color": "#FF3B4E",
-			"mood": "anxious"
+			"mood": "sad"
 		}
 	}
 }

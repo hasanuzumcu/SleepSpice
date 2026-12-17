@@ -10,7 +10,8 @@ const SFX_FILES := {
 	"anomaly_buzz": "anomaly_buzz.wav",
 	"play_ok": "play_ok.wav",
 	"play_fail": "play_fail.wav",
-	"overheat_beep": "overheat_beep.wav"
+	"overheat_beep": "overheat_beep.wav",
+	"speech_tick": "speech_tick.wav"
 }
 
 const RAIN_VOLUME_DB := -15.5
@@ -24,6 +25,7 @@ var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
 var _last_tick_msec: int = 0
 var _last_buzz_msec: int = 0
+var _last_speech_msec: int = 0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -200,6 +202,15 @@ func play_result_tone(is_success: bool) -> void:
 
 func play_overheat_beep(pitch_scale: float = 1.0) -> void:
 	play_sfx("overheat_beep", 0.0, -2.0, pitch_scale)
+
+
+func play_speech_tick(voice_pitch: float = 1.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_speech_msec < 42:
+		return
+	_last_speech_msec = now
+	var sfx_id := "speech_tick" if has_stream("speech_tick") else "tape_tick"
+	play_sfx(sfx_id, 0.045, -7.0, voice_pitch)
 
 
 func haptic_light() -> void:

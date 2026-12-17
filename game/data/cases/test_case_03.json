@@ -7,7 +7,28 @@
 	"visitor_name_key": "CASE03_VISITOR_NAME",
 	"intro_dialogue_key": "CASE03_INTRO_DIALOGUE",
 	"actor_sprite_path": "res://assets/sprites/visitors/selin_actor.png",
-	"portrait_path": "res://assets/sprites/visitors/selin_portrait.png",
+	"actor_expression_paths": {
+		"neutral": "res://assets/sprites/visitors/selin_neutral.png",
+		"happy": "res://assets/sprites/visitors/selin_happy.png",
+		"sad": "res://assets/sprites/visitors/selin_sad.png",
+		"angry": "res://assets/sprites/visitors/selin_angry.png",
+		"scared": "res://assets/sprites/visitors/selin_scared.png"
+	},
+	"intro_mood": "scared",
+	"intro_choices": [
+		{
+			"id": "choice_a",
+			"label_key": "CASE03_CHOICE_A",
+			"reply_dialogue_key": "CASE03_REPLY_A",
+			"reply_mood": "neutral"
+		},
+		{
+			"id": "choice_b",
+			"label_key": "CASE03_CHOICE_B",
+			"reply_dialogue_key": "CASE03_REPLY_B",
+			"reply_mood": "angry"
+		}
+	],
 	"aura": "crimson_alert",
 	"base_freq": 6.80,
 	"initial_freq_step": 1,
@@ -80,7 +101,7 @@
 			"morning_key": "CASE03_MORNING_PATCH",
 			"status_key": "STATUS_DONE_SUCCESS",
 			"status_color": "#39D98A",
-			"mood": "relieved"
+			"mood": "happy"
 		},
 		"CUT": {
 			"result_id": "CUT",
@@ -88,7 +109,7 @@
 			"morning_key": "CASE03_MORNING_CUT",
 			"status_key": "STATUS_DONE_PARTIAL",
 			"status_color": "#E09F3E",
-			"mood": "hollow"
+			"mood": "sad"
 		},
 		"COPY": {
 			"result_id": "COPY",
@@ -96,7 +117,7 @@
 			"morning_key": "CASE03_MORNING_COPY",
 			"status_key": "STATUS_DONE_SECRET",
 			"status_color": "#D4A5FF",
-			"mood": "anxious"
+			"mood": "scared"
 		},
 		"COPY_PATCH": {
 			"result_id": "COPY_PATCH",
@@ -104,7 +125,7 @@
 			"morning_key": "CASE03_MORNING_COPY_PATCH",
 			"status_key": "STATUS_DONE_SUCCESS",
 			"status_color": "#D4A5FF",
-			"mood": "relieved"
+			"mood": "happy"
 		},
 		"COPY_CUT": {
 			"result_id": "COPY_CUT",
@@ -112,7 +133,7 @@
 			"morning_key": "CASE03_MORNING_COPY_CUT",
 			"status_key": "STATUS_DONE_PARTIAL",
 			"status_color": "#D4A5FF",
-			"mood": "hollow"
+			"mood": "sad"
 		},
 		"WRONG_FRAME": {
 			"result_id": "WRONG_FRAME",
@@ -120,7 +141,7 @@
 			"morning_key": "CASE03_MORNING_FAIL",
 			"status_key": "STATUS_DONE_FAIL",
 			"status_color": "#FF3B4E",
-			"mood": "anxious"
+			"mood": "angry"
 		},
 		"UNTOUCHED": {
 			"result_id": "UNTOUCHED",
@@ -128,7 +149,7 @@
 			"morning_key": "CASE03_MORNING_FAIL",
 			"status_key": "STATUS_DONE_FAIL",
 			"status_color": "#FF3B4E",
-			"mood": "anxious"
+			"mood": "scared"
 		},
 		"OVERHEAT": {
 			"result_id": "OVERHEAT",
@@ -136,7 +157,7 @@
 			"morning_key": "CASE03_MORNING_OVERHEAT",
 			"status_key": "STATUS_TAPE_BURNED",
 			"status_color": "#FF3B4E",
-			"mood": "hollow"
+			"mood": "angry"
 		}
 	}
 }
