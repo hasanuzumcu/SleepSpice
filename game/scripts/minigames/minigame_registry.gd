@@ -155,11 +155,47 @@ func create_minigame(minigame_id: String, runtime_config: Dictionary = {}) -> Co
 	var merged: Dictionary = (entry.get("defaults", {}) as Dictionary).duplicate(true)
 	for k in runtime_config.keys():
 		merged[k] = runtime_config[k]
+	_apply_progression_modifiers(minigame_id, merged)
 
 	var ctrl := instance as Control
 	if ctrl.has_method("setup_minigame"):
 		ctrl.call("setup_minigame", minigame_id, merged)
 	return ctrl
+
+
+func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> void:
+	if GameState == null:
+		return
+	var diff_lvl: int = GameState.get_night_difficulty_level()
+	match minigame_id:
+		"wave_sync":
+			var tol := float(merged.get("lock_tolerance", 0.055))
+			tol = maxf(0.038, tol - float(mini(diff_lvl, 5)) * 0.0025)
+			if GameState.has_upgrade("precision_scope"):
+				tol *= 1.25
+				merged["hold_seconds"] = 0.55
+			merged["lock_tolerance"] = tol
+		"pencil_rewind":
+			var turns := float(merged.get("target_turns", 3.0))
+			merged["target_turns"] = turns + float(mini(diff_lvl, 4)) * 0.25
+			var speed_mult := float(merged.get("wind_speed_mult", 1.0))
+			if GameState.has_upgrade("dual_reel_motor"):
+				speed_mult *= 1.30
+			merged["wind_speed_mult"] = speed_mult
+		"precision_cut":
+			var spd := float(merged.get("cursor_speed", 124.0))
+			merged["cursor_speed"] = spd * (1.0 + float(mini(diff_lvl, 5)) * 0.07)
+			var bonus_w := int(merged.get("zone_width_bonus", 0))
+			if GameState.has_upgrade("dual_reel_motor"):
+				bonus_w += 8
+			merged["zone_width_bonus"] = bonus_w
+		"pressure_seal":
+			merged["seal_seconds"] = float(merged.get("seal_seconds", 2.5)) + float(mini(diff_lvl, 4)) * 0.15
+		"memory_tones":
+			if diff_lvl >= 2:
+				merged["sequence_length"] = mini(5, int(merged.get("sequence_length", 4)) + 1)
+		"head_clean":
+			merged["scrub_power"] = maxf(0.030, float(merged.get("scrub_power", 0.042)) - float(mini(diff_lvl, 4)) * 0.002)
 
 
 func resolve_for_action(action_id: String, case_data: Dictionary, frame_data: Dictionary = {}) -> Dictionary:

@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 LocaleBoot="*res://scripts/autoload/locale_boot.gd"
 GameState="*res://scripts/autoload/game_state.gd"
+SaveManager="*res://scripts/autoload/save_manager.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 
 [display]

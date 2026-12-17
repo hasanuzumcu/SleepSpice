@@ -8,6 +8,7 @@ var _rng := RandomNumberGenerator.new()
 var _required_cuts: int = 2
 var _max_errors: int = 2
 var _base_speed: float = 124.0
+var _zone_width_bonus: int = 0
 
 var _cuts_done: int = 0
 var _errors: int = 0
@@ -48,6 +49,7 @@ func _on_setup(cfg: Dictionary) -> void:
 	_required_cuts = maxi(1, int(cfg.get("required_cuts", 2)))
 	_max_errors = maxi(1, int(cfg.get("max_errors", 2)))
 	_base_speed = maxf(60.0, float(cfg.get("cursor_speed", 124.0)))
+	_zone_width_bonus = clampi(int(cfg.get("zone_width_bonus", 0)), -8, 24)
 
 	_cuts_done = 0
 	_errors = 0
@@ -68,18 +70,22 @@ func _on_start() -> void:
 
 func _place_anomaly_zone(stage: int) -> void:
 	var w_idx := mini(stage, ZONE_WIDTHS.size() - 1)
-	_zone_w = int(ZONE_WIDTHS[w_idx])
+	_zone_w = clampi(int(ZONE_WIDTHS[w_idx]) + _zone_width_bonus, 22, 66)
 	var min_x := STRIP_RECT.position.x + 26
-	var max_x := STRIP_RECT.position.x + STRIP_RECT.size.x - 26 - _zone_w
+	var max_x := maxi(min_x, STRIP_RECT.position.x + STRIP_RECT.size.x - 26 - _zone_w)
 	if stage == 0:
-		_zone_x = _rng.randi_range(min_x + 18, max_x - 10)
+		var lo := mini(max_x, min_x + 18)
+		var hi := maxi(lo, max_x - 10)
+		_zone_x = _rng.randi_range(lo, hi)
 	else:
 		# Shift zone noticeably for the second cut
 		var mid := STRIP_RECT.position.x + int(STRIP_RECT.size.x / 2)
 		if _zone_x + int(_zone_w / 2) >= mid:
-			_zone_x = _rng.randi_range(min_x, maxi(min_x, mid - _zone_w - 4))
+			var hi := clampi(mid - _zone_w - 4, min_x, max_x)
+			_zone_x = _rng.randi_range(min_x, hi)
 		else:
-			_zone_x = _rng.randi_range(mini(max_x, mid + 4), max_x)
+			var lo := clampi(mid + 4, min_x, max_x)
+			_zone_x = _rng.randi_range(lo, max_x)
 
 
 func _refresh_button_caption() -> void:

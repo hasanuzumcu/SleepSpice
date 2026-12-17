@@ -2,6 +2,7 @@ extends Control
 
 const ShiftLogOverlayScript := preload("res://scripts/shift_log_overlay.gd")
 const MorningNotesOverlayScript := preload("res://scripts/morning_notes_overlay.gd")
+const ShopOverlayScript := preload("res://scripts/shop_overlay.gd")
 const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
 
 const NIGHT_CASE_PATHS: Array[String] = [
@@ -21,6 +22,7 @@ const OUTCOME_READ_DELAY_SEC := 2.6
 
 var shift_log_overlay: Control = null
 var morning_notes_overlay: Control = null
+var shop_overlay: Control = null
 var mute_toggle_button: Button = null
 
 var active_case: Dictionary = {}
@@ -35,7 +37,7 @@ func _ready() -> void:
 
 	lower_deck.connect("case_evaluated", _on_case_evaluated)
 
-	GameState.reset_night_state()
+	GameState.begin_night_shift()
 	current_case_idx = 0
 	_load_case_from_json(NIGHT_CASE_PATHS[current_case_idx], false)
 
@@ -50,6 +52,7 @@ func _setup_overlays() -> void:
 	shift_log_overlay.z_index = 20
 	shift_log_overlay.visible = false
 	shift_log_overlay.connect("shift_started", _on_shift_started)
+	shift_log_overlay.connect("continue_shift_requested", _on_continue_shift_requested)
 	safe_frame.add_child(shift_log_overlay)
 
 	morning_notes_overlay = MorningNotesOverlayScript.new()
@@ -57,8 +60,16 @@ func _setup_overlays() -> void:
 	morning_notes_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
 	morning_notes_overlay.z_index = 20
 	morning_notes_overlay.visible = false
-	morning_notes_overlay.connect("retry_night_requested", _on_retry_night_requested)
+	morning_notes_overlay.connect("shop_requested", _on_shop_requested)
 	safe_frame.add_child(morning_notes_overlay)
+
+	shop_overlay = ShopOverlayScript.new()
+	shop_overlay.position = Vector2.ZERO
+	shop_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
+	shop_overlay.z_index = 21
+	shop_overlay.visible = false
+	shop_overlay.connect("next_night_requested", _on_next_night_requested)
+	safe_frame.add_child(shop_overlay)
 
 	mute_toggle_button = MuteToggleButtonScript.new()
 	mute_toggle_button.position = Vector2(BASE_WIDTH - 28, 0)
@@ -68,15 +79,31 @@ func _setup_overlays() -> void:
 
 
 func _on_shift_started() -> void:
+	GameState.reset_full_campaign(true)
+	SaveManager.save_game()
+	current_case_idx = 0
+	_load_case_from_json(NIGHT_CASE_PATHS[0], false)
 	lower_deck.call("set_deck_paused", false)
 
 
-func _on_retry_night_requested() -> void:
+func _on_continue_shift_requested() -> void:
+	GameState.begin_night_shift()
+	current_case_idx = 0
+	_load_case_from_json(NIGHT_CASE_PATHS[0], false)
+	lower_deck.call("set_deck_paused", false)
+
+
+func _on_shop_requested() -> void:
+	shop_overlay.call("open_shop")
+
+
+func _on_next_night_requested() -> void:
 	_kill_advance_tween()
-	GameState.reset_night_state()
+	GameState.advance_to_next_night()
+	SaveManager.save_game()
 	current_case_idx = 0
 	lower_deck.call("set_deck_paused", false)
-	_load_case_from_json(NIGHT_CASE_PATHS[current_case_idx], true)
+	_load_case_from_json(NIGHT_CASE_PATHS[0], true)
 
 
 func _center_safe_frame() -> void:
@@ -99,7 +126,6 @@ func _load_case_from_json(path: String, smooth_aura: bool = false) -> void:
 
 	active_case = parsed as Dictionary
 	var aura_id := String(active_case.get("aura", "midnight_blue"))
-	var night_num := int(active_case.get("night", 1))
 	var clock_str := String(active_case.get("clock", "01:15"))
 	var visitor_style := String(active_case.get("visitor_style", "leyla"))
 	var visitor_key := String(active_case.get("visitor_name_key", ""))
@@ -107,7 +133,7 @@ func _load_case_from_json(path: String, smooth_aura: bool = false) -> void:
 	var actor_sprite_path := String(active_case.get("actor_sprite_path", ""))
 	var portrait_path := String(active_case.get("portrait_path", ""))
 
-	upper_scene.call("set_header_info", night_num, clock_str)
+	upper_scene.call("set_header_info", GameState.current_night, clock_str)
 	upper_scene.call("set_visitor_visuals", visitor_style, actor_sprite_path, portrait_path)
 	if smooth_aura:
 		upper_scene.call("transition_to_aura", aura_id, AURA_TRANSITION_SEC)
@@ -126,15 +152,24 @@ func _on_case_evaluated(result: Dictionary) -> void:
 	if bool(result.get("is_reset", false)):
 		return
 
+	var res_id := String(result.get("result_id", "UNTOUCHED"))
+	var mg_score := float(result.get("minigame_score", 0.0))
+	var reward: Dictionary = GameState.award_case_reward(res_id, mg_score)
+	var earned_cr := int(reward.get("cr", 0))
+	var earned_xp := int(reward.get("xp", 0))
+
 	GameState.record_case_result({
 		"case_id": String(active_case.get("case_id", "")),
 		"case_number": int(active_case.get("case_number", current_case_idx + 1)),
 		"visitor_name_key": visitor_key,
-		"result_id": String(result.get("result_id", "UNTOUCHED")),
+		"result_id": res_id,
 		"applied_patch_id": String(result.get("applied_patch_id", "")),
 		"morning_key": String(result.get("morning_key", "")),
-		"status_color": String(result.get("status_color", "#FF3B4E"))
+		"status_color": String(result.get("status_color", "#FF3B4E")),
+		"earned_cr": earned_cr,
+		"earned_xp": earned_xp
 	})
+	SaveManager.save_game()
 
 	_kill_advance_tween()
 	_advance_tween = create_tween()
@@ -151,15 +186,17 @@ func _advance_night_sequence() -> void:
 
 
 func _open_morning_notes() -> void:
-	var night_num := int(active_case.get("night", 1))
-	upper_scene.call("set_header_info", night_num, tr("MORNING_CLOCK"))
+	upper_scene.call("set_header_info", GameState.current_night, tr("MORNING_CLOCK"))
 	upper_scene.call("transition_to_aura", "amber_fog", AURA_TRANSITION_SEC)
 	lower_deck.call("set_deck_paused", true)
 	morning_notes_overlay.call(
 		"show_summary",
-		night_num,
+		GameState.current_night,
 		GameState.night_results,
-		GameState.black_tape_archive.size()
+		GameState.black_tape_archive.size(),
+		GameState.night_credits_earned,
+		GameState.night_xp_earned,
+		GameState.night_rank_leveled_up
 	)
 
 

@@ -9,6 +9,7 @@ const MAX_TAPE_SAG_PX := 38.0
 
 var _target_turns: float = 3.0
 var _target_radians: float = 3.0 * TAU
+var _wind_speed_mult: float = 1.0
 
 var _accum_radians: float = 0.0
 var _ccw_accum: float = 0.0
@@ -27,6 +28,7 @@ var _cw_warn_timer: float = 0.0
 func _on_setup(cfg: Dictionary) -> void:
 	_target_turns = maxf(1.0, float(cfg.get("target_turns", 3.0)))
 	_target_radians = _target_turns * TAU
+	_wind_speed_mult = clampf(float(cfg.get("wind_speed_mult", 1.0)), 0.5, 2.5)
 
 	_accum_radians = 0.0
 	_ccw_accum = 0.0
@@ -118,7 +120,7 @@ func _on_pointer_move(pos: Vector2) -> void:
 
 	# Clockwise in Godot 2D (+Y down) is delta_angle > 0.0
 	if delta_angle > 0.0:
-		_accum_radians = minf(_target_radians, _accum_radians + delta_angle)
+		_accum_radians = minf(_target_radians, _accum_radians + delta_angle * _wind_speed_mult)
 		_ccw_accum = 0.0
 		_reel_angle = wrapf(_reel_angle + delta_angle, 0.0, TAU)
 	else:

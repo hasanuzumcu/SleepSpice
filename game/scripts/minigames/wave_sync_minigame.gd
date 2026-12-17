@@ -30,7 +30,7 @@ var _direct_track_drag: bool = false
 func _on_setup(cfg: Dictionary) -> void:
 	_rng.randomize()
 	_hold_required = maxf(0.2, float(cfg.get("hold_seconds", 0.8)))
-	_lock_tolerance = clampf(float(cfg.get("lock_tolerance", 0.055)), 0.025, 0.12)
+	_lock_tolerance = clampf(float(cfg.get("lock_tolerance", 0.055)), 0.025, 0.14)
 
 	_target_base_phase = _rng.randf_range(0.3, 2.4)
 	_player_norm = 0.18 if _rng.randf() < 0.5 else 0.82

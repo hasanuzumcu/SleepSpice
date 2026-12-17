@@ -46,7 +46,9 @@ const OVERHEAT_WARN_SEC := 10
 var patch_selector: Control = null
 var minigame_registry: RefCounted = null
 var minigame_overlay: Control = null
+var coolant_button: Button = null
 var _pending_mg_ctx: Dictionary = {}
+var _case_mg_scores: Array[float] = []
 
 var current_state: State = State.LOADING_CASE
 var case_data: Dictionary = {}
@@ -78,7 +80,10 @@ func _ready() -> void:
 	minigame_registry = MinigameRegistryScript.new()
 	_setup_patch_selector()
 	_setup_minigame_overlay()
+	_setup_coolant_button()
 	_apply_localized_button_captions()
+	GameState.coolant_stock_changed.connect(func(_new_stock: int) -> void: _refresh_coolant_button())
+	_refresh_coolant_button()
 	freq_button.pressed.connect(_on_freq_pressed)
 	rewind_button.pressed.connect(_on_rewind_pressed)
 	cut_button.pressed.connect(func() -> void: _on_action_requested("CUT"))
@@ -110,6 +115,51 @@ func _setup_minigame_overlay() -> void:
 	add_child(minigame_overlay)
 
 
+func _setup_coolant_button() -> void:
+	coolant_button = Button.new()
+	coolant_button.position = Vector2(212, 77)
+	coolant_button.size = Vector2(52, 28)
+	coolant_button.custom_minimum_size = Vector2(52, 28)
+	coolant_button.z_index = 4
+	coolant_button.focus_mode = Control.FOCUS_NONE
+	coolant_button.visible = false
+	coolant_button.clip_text = true
+	coolant_button.add_theme_stylebox_override("normal", _make_pixel_button_style(Color("#142A36"), Color("#5AD2F4")))
+	coolant_button.add_theme_stylebox_override("hover", _make_pixel_button_style(Color("#1C3B4D"), Color("#8BE3FF")))
+	coolant_button.add_theme_stylebox_override("pressed", _make_pixel_button_style(Color("#0B1922"), Color("#5AD2F4")))
+	coolant_button.add_theme_stylebox_override("disabled", _make_pixel_button_style(Color("#181C24"), Color("#2A313D")))
+	coolant_button.add_theme_color_override("font_color", Color("#5AD2F4"))
+	coolant_button.add_theme_color_override("font_hover_color", Color("#E8ECF2"))
+	coolant_button.add_theme_color_override("font_pressed_color", Color("#E8ECF2"))
+	coolant_button.add_theme_color_override("font_disabled_color", Color("#475263"))
+	coolant_button.pressed.connect(_on_coolant_pressed)
+	add_child(coolant_button)
+
+
+func _make_pixel_button_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = border
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(0)
+	box.anti_aliasing = false
+	box.content_margin_left = 2.0
+	box.content_margin_right = 2.0
+	box.content_margin_top = 1.0
+	box.content_margin_bottom = 1.0
+	return box
+
+
+func _refresh_coolant_button() -> void:
+	if coolant_button == null:
+		return
+	var stock := GameState.get_coolant_stock()
+	coolant_button.text = GameState.tr_fmt("BTN_COOLANT_FMT", {"count": str(stock)})
+	var should_show := (_overheat_limit > 0.0 and not _is_burned and _overheat_active and not deck_paused)
+	coolant_button.visible = should_show
+	coolant_button.disabled = (stock <= 0 or current_state != State.SCRUBBING or deck_paused)
+
+
 func _apply_localized_button_captions() -> void:
 	_update_freq_button_caption()
 	rewind_button.text = tr("BTN_REWIND")
@@ -117,6 +167,7 @@ func _apply_localized_button_captions() -> void:
 	patch_button.text = tr("ACT_PATCH")
 	copy_button.text = tr("ACT_COPY")
 	play_button.text = tr("ACT_PLAY")
+	_refresh_coolant_button()
 
 
 func set_deck_paused(paused: bool) -> void:
@@ -124,6 +175,7 @@ func set_deck_paused(paused: bool) -> void:
 	if paused:
 		_hide_patch_selector()
 		_close_minigame_silently()
+	_refresh_coolant_button()
 
 
 func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat: bool = false) -> void:
@@ -131,6 +183,7 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 	_kill_state_tween()
 	_kill_shake_tween()
 	_hide_patch_selector()
+	_case_mg_scores.clear()
 	current_state = State.LOADING_CASE
 	case_data = data.duplicate(true)
 
@@ -144,7 +197,13 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 	freq_step = initial_freq_step
 	total_duration_str = String(case_data.get("total_duration", "03:00"))
 
-	_overheat_limit = maxf(0.0, float(case_data.get("overheat_seconds", 0.0)))
+	var base_overheat := maxf(0.0, float(case_data.get("overheat_seconds", 0.0)))
+	if base_overheat > 0.0:
+		var night_penalty := minf(8.0, float(GameState.get_night_difficulty_level()) * 2.0)
+		var fan_bonus := 12.0 if GameState.has_upgrade("copper_fan") else 0.0
+		_overheat_limit = maxf(20.0, base_overheat - night_penalty + fan_bonus)
+	else:
+		_overheat_limit = 0.0
 	if not preserve_heat:
 		_heat_elapsed = 0.0
 	_is_burned = false
@@ -159,7 +218,7 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 		var fid := String(f.get("id", "f_" + str(i)))
 		f["intervention"] = "NONE"
 		f["patch_id"] = ""
-		f["archived"] = GameState.has_archived_signal(cid, fid)
+		f["archived"] = GameState.has_archived_signal(cid, fid, GameState.current_night)
 		f["seed"] = i + 1
 		runtime_frames.append(f)
 
@@ -238,6 +297,7 @@ func _trigger_overheat_burn() -> void:
 	var outcome: Dictionary = outcomes.get("OVERHEAT", outcomes.get("UNTOUCHED", {})).duplicate(true)
 	outcome["result_id"] = "OVERHEAT"
 	outcome["applied_patch_id"] = ""
+	outcome["minigame_score"] = 0.0
 	case_evaluated.emit(outcome)
 
 
@@ -296,7 +356,7 @@ func _remove_case_from_black_tape(cid: String) -> void:
 	var kept: Array[Dictionary] = []
 	var changed := false
 	for item in GameState.black_tape_archive:
-		if String(item.get("case_id", "")) == cid:
+		if String(item.get("case_id", "")) == cid and int(item.get("night", 1)) == GameState.current_night:
 			changed = true
 		else:
 			kept.append(item)
@@ -322,6 +382,7 @@ func _transition_to(next_state: State) -> void:
 	play_button.disabled = not can_edit
 	freq_button.disabled = is_busy
 	rewind_button.disabled = not can_edit
+	_refresh_coolant_button()
 
 
 func _get_current_freq() -> float:
@@ -541,7 +602,7 @@ func _on_action_requested(action_id: String) -> void:
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_NO_ANOMALY_COPY", Color("#FF3B4E"))
 			return
-		if bool(frame.get("archived", false)) or GameState.has_archived_signal(cid, String(frame.get("id", ""))):
+		if bool(frame.get("archived", false)) or GameState.has_archived_signal(cid, String(frame.get("id", "")), GameState.current_night):
 			AudioManager.haptic_light()
 			_set_status_text("STATUS_ALREADY_COPIED", Color("#D4A5FF"))
 			return
@@ -661,6 +722,8 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 		_set_status_text("STATUS_MG_CANCELLED", Color("#8A95A6"))
 		return
 	if success:
+		if score >= 0.0:
+			_case_mg_scores.append(clampf(score, 0.0, 1.0))
 		if action_id == "CUT":
 			_apply_cut_to_frame()
 		elif action_id == "PATCH":
@@ -771,8 +834,33 @@ func _finish_playback_and_evaluate() -> void:
 	case_evaluated.emit(outcome)
 
 
+func _on_coolant_pressed() -> void:
+	if deck_paused or current_state != State.SCRUBBING or not _overheat_active or _is_burned:
+		return
+	if not GameState.consume_coolant():
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_set_status_text("STATUS_COOLANT_EMPTY", Color("#FF3B4E"))
+		return
+	_heat_elapsed = maxf(0.0, _heat_elapsed - _overheat_limit * 0.40)
+	AudioManager.play_btn_click()
+	AudioManager.play_sfx("play_ok", 0.0, -4.0, 1.25)
+	AudioManager.haptic_light()
+	oscilloscope.call("trigger_flash", "PATCH")
+	_set_status_text("STATUS_COOLANT_USED", Color("#5AD2F4"))
+	SaveManager.save_game()
+	_refresh_coolant_button()
+	queue_redraw()
+
+
 func _evaluate_case_outcome() -> Dictionary:
 	var outcomes: Dictionary = case_data.get("outcomes", {})
+	var avg_score := 0.0
+	if not _case_mg_scores.is_empty():
+		var total_mg := 0.0
+		for s in _case_mg_scores:
+			total_mg += s
+		avg_score = total_mg / float(_case_mg_scores.size())
 	var anomaly_idx := -1
 	var wrong_frame_edited := false
 
@@ -789,12 +877,14 @@ func _evaluate_case_outcome() -> Dictionary:
 		var wf: Dictionary = outcomes.get("WRONG_FRAME", {}).duplicate(true)
 		wf["result_id"] = "WRONG_FRAME"
 		wf["applied_patch_id"] = ""
+		wf["minigame_score"] = avg_score
 		return wf
 
 	if anomaly_idx == -1:
 		var ut: Dictionary = outcomes.get("UNTOUCHED", {}).duplicate(true)
 		ut["result_id"] = "UNTOUCHED"
 		ut["applied_patch_id"] = ""
+		ut["minigame_score"] = avg_score
 		return ut
 
 	var target_frame := runtime_frames[anomaly_idx]
@@ -817,6 +907,7 @@ func _evaluate_case_outcome() -> Dictionary:
 	var res: Dictionary = outcomes.get(chosen_key, {}).duplicate(true)
 	res["result_id"] = chosen_key
 	res["applied_patch_id"] = patch_id
+	res["minigame_score"] = avg_score
 	return res
 
 
@@ -902,7 +993,7 @@ func _draw() -> void:
 func _draw_overheat_bar() -> void:
 	var rx := HEAT_BAR_RECT.position.x
 	var ry := HEAT_BAR_RECT.position.y
-	var rw := HEAT_BAR_RECT.size.x
+	var rw := 202 if _overheat_limit > 0.0 else HEAT_BAR_RECT.size.x
 	var rh := HEAT_BAR_RECT.size.y
 
 	var ratio := clampf(_heat_elapsed / _overheat_limit, 0.0, 1.0)

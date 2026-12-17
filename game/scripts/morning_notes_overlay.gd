@@ -1,25 +1,41 @@
 extends Control
 
-signal retry_night_requested()
+signal shop_requested()
 
-const CARD_RECT := Rect2i(10, 22, 250, 438)
+const CARD_RECT := Rect2i(8, 20, 254, 452)
 const MAX_ROWS := 4
-const ROW_START_Y := 62
-const ROW_STRIDE := 68
-const ROW_HEIGHT := 64
-const ARCHIVE_BOX_RECT := Rect2i(18, 336, 234, 50)
+const ROW_START_Y := 55
+const ROW_STRIDE := 54
+const ROW_HEIGHT := 52
+const ARCHIVE_BOX_RECT := Rect2i(14, 273, 242, 28)
+const ECONOMY_BOX_RECT := Rect2i(14, 305, 242, 115)
+const XP_BAR_RECT := Rect2i(22, 358, 226, 14)
+const LEVEL_BANNER_RECT := Rect2i(22, 378, 226, 35)
 
 var title_label: Label
 var subtitle_label: Label
 var archive_title_label: Label
 var archive_note_label: Label
-var retry_button: Button
+
+var night_cr_label: Label
+var night_xp_label: Label
+var total_cr_label: Label
+var rank_bonus_label: Label
+var rank_header_label: Label
+var xp_progress_label: Label
+var level_up_title_label: Label
+var level_up_desc_label: Label
+var rank_hint_label: Label
+var shop_button: Button
 
 var _row_headers: Array[Label] = []
 var _row_badges: Array[Label] = []
 var _row_notes: Array[Label] = []
 var _row_colors: Array[Color] = [Color("#475263"), Color("#475263"), Color("#475263"), Color("#475263")]
 var _archive_count: int = 0
+var _xp_ratio: float = 0.0
+var _is_max_rank: bool = false
+var _leveled_up: bool = false
 
 
 func _ready() -> void:
@@ -30,17 +46,18 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	title_label = Label.new()
-	title_label.position = Vector2(18, 29)
-	title_label.size = Vector2(234, 12)
+	title_label.position = Vector2(14, 27)
+	title_label.size = Vector2(242, 12)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.text = tr("MORNING_TITLE")
 	title_label.add_theme_color_override("font_color", Color("#F4C95D"))
 	add_child(title_label)
 
 	subtitle_label = Label.new()
-	subtitle_label.position = Vector2(18, 42)
-	subtitle_label.size = Vector2(234, 12)
+	subtitle_label.position = Vector2(14, 39)
+	subtitle_label.size = Vector2(242, 12)
 	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_label.clip_text = true
 	subtitle_label.add_theme_color_override("font_color", Color("#8A95A6"))
 	add_child(subtitle_label)
 
@@ -48,24 +65,24 @@ func _build_ui() -> void:
 		var ry := ROW_START_Y + i * ROW_STRIDE
 
 		var hdr := Label.new()
-		hdr.position = Vector2(24, ry + 4)
-		hdr.size = Vector2(96, 12)
+		hdr.position = Vector2(20, ry + 3)
+		hdr.size = Vector2(100, 12)
 		hdr.clip_text = true
 		hdr.add_theme_color_override("font_color", Color("#E8ECF2"))
 		add_child(hdr)
 		_row_headers.append(hdr)
 
 		var badge := Label.new()
-		badge.position = Vector2(104, ry + 4)
-		badge.size = Vector2(142, 12)
+		badge.position = Vector2(114, ry + 3)
+		badge.size = Vector2(136, 12)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		badge.clip_text = true
 		add_child(badge)
 		_row_badges.append(badge)
 
 		var note := Label.new()
-		note.position = Vector2(24, ry + 21)
-		note.size = Vector2(222, 40)
+		note.position = Vector2(20, ry + 18)
+		note.size = Vector2(230, 31)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.clip_text = true
 		note.add_theme_constant_override("line_spacing", 1)
@@ -74,36 +91,120 @@ func _build_ui() -> void:
 		_row_notes.append(note)
 
 	archive_title_label = Label.new()
-	archive_title_label.position = Vector2(24, 342)
-	archive_title_label.size = Vector2(222, 12)
+	archive_title_label.position = Vector2(18, 275)
+	archive_title_label.size = Vector2(234, 12)
 	archive_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	archive_title_label.clip_text = true
 	add_child(archive_title_label)
 
 	archive_note_label = Label.new()
-	archive_note_label.position = Vector2(24, 356)
-	archive_note_label.size = Vector2(222, 26)
+	archive_note_label.position = Vector2(18, 287)
+	archive_note_label.size = Vector2(234, 12)
 	archive_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	archive_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	archive_note_label.clip_text = true
 	archive_note_label.add_theme_color_override("font_color", Color("#9BA6B8"))
 	add_child(archive_note_label)
 
-	retry_button = Button.new()
-	retry_button.position = Vector2(22, 396)
-	retry_button.size = Vector2(226, 42)
-	retry_button.custom_minimum_size = Vector2(226, 42)
-	retry_button.focus_mode = Control.FOCUS_NONE
-	retry_button.text = tr("MORNING_RETRY_BTN")
-	retry_button.pressed.connect(func() -> void:
+	night_cr_label = Label.new()
+	night_cr_label.position = Vector2(22, 310)
+	night_cr_label.size = Vector2(150, 12)
+	night_cr_label.clip_text = true
+	night_cr_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	add_child(night_cr_label)
+
+	night_xp_label = Label.new()
+	night_xp_label.position = Vector2(170, 310)
+	night_xp_label.size = Vector2(78, 12)
+	night_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	night_xp_label.clip_text = true
+	night_xp_label.add_theme_color_override("font_color", Color("#39D98A"))
+	add_child(night_xp_label)
+
+	total_cr_label = Label.new()
+	total_cr_label.position = Vector2(22, 324)
+	total_cr_label.size = Vector2(138, 12)
+	total_cr_label.clip_text = true
+	total_cr_label.add_theme_color_override("font_color", Color("#E8ECF2"))
+	add_child(total_cr_label)
+
+	rank_bonus_label = Label.new()
+	rank_bonus_label.position = Vector2(156, 324)
+	rank_bonus_label.size = Vector2(92, 12)
+	rank_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rank_bonus_label.clip_text = true
+	rank_bonus_label.add_theme_color_override("font_color", Color("#E09F3E"))
+	add_child(rank_bonus_label)
+
+	rank_header_label = Label.new()
+	rank_header_label.position = Vector2(22, 343)
+	rank_header_label.size = Vector2(226, 12)
+	rank_header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rank_header_label.clip_text = true
+	rank_header_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	add_child(rank_header_label)
+
+	xp_progress_label = Label.new()
+	xp_progress_label.position = Vector2(22, 359)
+	xp_progress_label.size = Vector2(226, 12)
+	xp_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_progress_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xp_progress_label.clip_text = true
+	xp_progress_label.add_theme_color_override("font_color", Color("#E8ECF2"))
+	add_child(xp_progress_label)
+
+	level_up_title_label = Label.new()
+	level_up_title_label.position = Vector2(26, 381)
+	level_up_title_label.size = Vector2(218, 12)
+	level_up_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_up_title_label.clip_text = true
+	level_up_title_label.add_theme_color_override("font_color", Color("#39D98A"))
+	add_child(level_up_title_label)
+
+	level_up_desc_label = Label.new()
+	level_up_desc_label.position = Vector2(26, 395)
+	level_up_desc_label.size = Vector2(218, 14)
+	level_up_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_up_desc_label.clip_text = true
+	level_up_desc_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	add_child(level_up_desc_label)
+
+	rank_hint_label = Label.new()
+	rank_hint_label.position = Vector2(26, 380)
+	rank_hint_label.size = Vector2(218, 31)
+	rank_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rank_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rank_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rank_hint_label.clip_text = true
+	rank_hint_label.add_theme_constant_override("line_spacing", 1)
+	rank_hint_label.add_theme_color_override("font_color", Color("#8A95A6"))
+	add_child(rank_hint_label)
+
+	shop_button = Button.new()
+	shop_button.position = Vector2(18, 426)
+	shop_button.size = Vector2(234, 38)
+	shop_button.custom_minimum_size = Vector2(234, 38)
+	shop_button.focus_mode = Control.FOCUS_NONE
+	shop_button.text = tr("MORNING_SHOP_BTN")
+	shop_button.pressed.connect(func() -> void:
 		AudioManager.play_btn_click()
 		AudioManager.haptic_light()
 		visible = false
-		retry_night_requested.emit()
+		shop_requested.emit()
 	)
-	add_child(retry_button)
+	add_child(shop_button)
 
 
-func show_summary(night_num: int, results: Array[Dictionary], archive_total: int) -> void:
+func show_summary(
+	night_num: int,
+	results: Array[Dictionary],
+	archive_total: int,
+	night_cr: int = 0,
+	night_xp: int = 0,
+	leveled_up: bool = false
+) -> void:
 	_archive_count = archive_total
+	_leveled_up = leveled_up
+
 	title_label.text = tr("MORNING_TITLE")
 	subtitle_label.text = GameState.tr_fmt("MORNING_SUBTITLE", {"night": str(night_num)})
 
@@ -140,6 +241,52 @@ func show_summary(night_num: int, results: Array[Dictionary], archive_total: int
 	archive_title_label.add_theme_color_override("font_color", arch_col)
 	archive_note_label.text = tr("MORNING_ARCHIVE_NOTE_ACTIVE" if _archive_count > 0 else "MORNING_ARCHIVE_NOTE_EMPTY")
 
+	var rank_info: Dictionary = GameState.get_rank_info()
+	var next_info: Dictionary = GameState.get_next_rank_info()
+	var level := int(rank_info.get("level", 1))
+	var rank_title := tr(String(rank_info.get("title_key", "RANK_1_TITLE")))
+	var bonus_pct := int(rank_info.get("bonus_pct", 0))
+	_is_max_rank = next_info.is_empty()
+	_xp_ratio = GameState.get_rank_progress_ratio()
+
+	night_cr_label.text = GameState.tr_fmt("MORNING_NIGHT_CR", {"cr": str(night_cr)})
+	night_xp_label.text = GameState.tr_fmt("MORNING_NIGHT_XP", {"xp": str(night_xp)})
+	total_cr_label.text = GameState.tr_fmt("MORNING_TOTAL_CR", {"cr": str(GameState.credits)})
+	rank_bonus_label.text = GameState.tr_fmt("MORNING_RANK_BONUS", {"pct": str(bonus_pct)})
+	rank_header_label.text = GameState.tr_fmt("MORNING_RANK_HEADER", {
+		"level": str(level),
+		"title": rank_title
+	})
+
+	if _is_max_rank:
+		xp_progress_label.text = GameState.tr_fmt("MORNING_XP_MAX", {"xp": str(GameState.xp)})
+		xp_progress_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	else:
+		xp_progress_label.text = GameState.tr_fmt("MORNING_XP_PROGRESS", {
+			"xp": str(GameState.xp),
+			"next_xp": str(int(next_info.get("min_xp", GameState.xp)))
+		})
+		xp_progress_label.add_theme_color_override("font_color", Color("#E8ECF2"))
+
+	level_up_title_label.visible = _leveled_up
+	level_up_desc_label.visible = _leveled_up
+	rank_hint_label.visible = not _leveled_up
+
+	if _leveled_up:
+		level_up_title_label.text = tr("MORNING_LEVEL_UP_TITLE")
+		level_up_desc_label.text = GameState.tr_fmt("MORNING_LEVEL_UP_DESC", {
+			"level": str(level),
+			"title": rank_title,
+			"pct": str(bonus_pct)
+		})
+	elif _is_max_rank:
+		rank_hint_label.text = tr("MORNING_MAX_RANK_HINT")
+	else:
+		rank_hint_label.text = GameState.tr_fmt("MORNING_NEXT_RANK_HINT", {
+			"rem": str(GameState.get_xp_to_next_rank())
+		})
+
+	shop_button.text = tr("MORNING_SHOP_BTN")
 	visible = true
 	queue_redraw()
 
@@ -179,16 +326,16 @@ func _draw() -> void:
 	draw_rect(Rect2(x + 3, y + 3, w - 6, h - 6), Color("#475263"))
 	draw_rect(Rect2(x + 4, y + 4, w - 8, h - 8), Color("#10141D"))
 	draw_rect(Rect2(x + 4, y + 4, w - 8, 3), Color("#F4C95D"))
-	draw_rect(Rect2(x + 12, 57, w - 24, 1), Color("#2A313D"))
+	draw_rect(Rect2(x + 10, 52, w - 20, 1), Color("#2A313D"))
 
 	# Visitor outcome cards
 	for i in range(MAX_ROWS):
 		var ry := ROW_START_Y + i * ROW_STRIDE
 		var bcol := _row_colors[i]
-		draw_rect(Rect2(18, ry, 234, ROW_HEIGHT), Color("#2A313D"))
-		draw_rect(Rect2(19, ry + 1, 232, ROW_HEIGHT - 2), Color("#151A24"))
-		draw_rect(Rect2(19, ry + 1, 3, ROW_HEIGHT - 2), bcol)
-		draw_rect(Rect2(24, ry + 18, 222, 1), Color("#252D3B"))
+		draw_rect(Rect2(14, ry, 242, ROW_HEIGHT), Color("#2A313D"))
+		draw_rect(Rect2(15, ry + 1, 240, ROW_HEIGHT - 2), Color("#151A24"))
+		draw_rect(Rect2(15, ry + 1, 3, ROW_HEIGHT - 2), bcol)
+		draw_rect(Rect2(20, ry + 16, 230, 1), Color("#252D3B"))
 
 	# Black cassette archive summary box
 	var ab_border := Color("#D4A5FF") if _archive_count > 0 else Color("#475263")
@@ -200,3 +347,48 @@ func _draw() -> void:
 		ARCHIVE_BOX_RECT.size.x - 2,
 		ARCHIVE_BOX_RECT.size.y - 2
 	), ab_bg)
+
+	# Economy & Rank box
+	draw_rect(Rect2(ECONOMY_BOX_RECT), Color("#3A4454"))
+	draw_rect(Rect2(
+		ECONOMY_BOX_RECT.position.x + 1,
+		ECONOMY_BOX_RECT.position.y + 1,
+		ECONOMY_BOX_RECT.size.x - 2,
+		ECONOMY_BOX_RECT.size.y - 2
+	), Color("#131822"))
+	draw_rect(Rect2(22, 339, 226, 1), Color("#252D3B"))
+
+	# XP Progress bar
+	var bar_border := Color("#F4C95D") if _is_max_rank else Color("#475263")
+	draw_rect(Rect2(XP_BAR_RECT), bar_border)
+	draw_rect(Rect2(
+		XP_BAR_RECT.position.x + 1,
+		XP_BAR_RECT.position.y + 1,
+		XP_BAR_RECT.size.x - 2,
+		XP_BAR_RECT.size.y - 2
+	), Color("#0B1020"))
+	var inner_w := XP_BAR_RECT.size.x - 2
+	var fill_w := roundi(float(inner_w) * clampf(_xp_ratio, 0.0, 1.0))
+	if fill_w > 0:
+		var fill_col := Color("#5A471A") if _is_max_rank else Color("#1E6E4A")
+		var top_col := Color("#F4C95D") if _is_max_rank else Color("#39D98A")
+		draw_rect(Rect2(XP_BAR_RECT.position.x + 1, XP_BAR_RECT.position.y + 1, fill_w, XP_BAR_RECT.size.y - 2), fill_col)
+		draw_rect(Rect2(XP_BAR_RECT.position.x + 1, XP_BAR_RECT.position.y + 1, fill_w, 1), top_col)
+
+	# Level-up highlight banner or hint frame
+	if _leveled_up:
+		draw_rect(Rect2(LEVEL_BANNER_RECT), Color("#39D98A"))
+		draw_rect(Rect2(
+			LEVEL_BANNER_RECT.position.x + 1,
+			LEVEL_BANNER_RECT.position.y + 1,
+			LEVEL_BANNER_RECT.size.x - 2,
+			LEVEL_BANNER_RECT.size.y - 2
+		), Color("#0E261D"))
+	else:
+		draw_rect(Rect2(LEVEL_BANNER_RECT), Color("#252D3B"))
+		draw_rect(Rect2(
+			LEVEL_BANNER_RECT.position.x + 1,
+			LEVEL_BANNER_RECT.position.y + 1,
+			LEVEL_BANNER_RECT.size.x - 2,
+			LEVEL_BANNER_RECT.size.y - 2
+		), Color("#0F141D"))

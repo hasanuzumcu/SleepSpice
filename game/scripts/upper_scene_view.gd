@@ -40,6 +40,7 @@ const DEBUG_BUTTON_DEFS := [
 	{"aura": "amber_fog", "label_key": "DBG_AURA_AF", "pos": Vector2(240, 44)}
 ]
 
+@onready var top_bar: ColorRect = $TopBar
 @onready var top_left_label: Label = $TopBar/TopLeftLabel
 @onready var top_right_label: Label = $TopBar/TopRightLabel
 @onready var aura_backdrop: TextureRect = $ShopArea/AuraBackdrop
@@ -49,6 +50,7 @@ const DEBUG_BUTTON_DEFS := [
 @onready var speaker_label: Label = $DialogueBox/SpeakerLabel
 @onready var dialogue_label: Label = $DialogueBox/DialogueLabel
 
+var top_credit_label: Label = null
 var current_aura: String = "midnight_blue"
 var current_mood: String = "anxious"
 
@@ -66,9 +68,12 @@ var _current_clock: String = "01:15"
 func _ready() -> void:
 	_load_backdrop_texture()
 	_build_debug_aura_buttons()
+	_setup_credit_label()
 	top_left_label.text = tr("GAME_TITLE")
 	set_aura_immediate("midnight_blue")
 	GameState.player_name_changed.connect(_on_player_name_changed)
+	GameState.credits_changed.connect(_on_credits_changed)
+	_refresh_credit_display()
 
 
 func _load_backdrop_texture() -> void:
@@ -120,6 +125,28 @@ func set_header_info(night_num: int, clock_text: String) -> void:
 		"night": str(_current_night),
 		"clock": _current_clock
 	})
+	_refresh_credit_display()
+
+
+func _setup_credit_label() -> void:
+	top_credit_label = Label.new()
+	top_credit_label.name = "TopCreditLabel"
+	top_credit_label.position = Vector2(68, 4)
+	top_credit_label.size = Vector2(84, 12)
+	top_credit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_credit_label.clip_text = true
+	top_credit_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	top_bar.add_child(top_credit_label)
+
+
+func _on_credits_changed(_new_credits: int) -> void:
+	_refresh_credit_display()
+
+
+func _refresh_credit_display() -> void:
+	if top_credit_label == null:
+		return
+	top_credit_label.text = GameState.tr_fmt("HUD_CREDITS", {"cr": str(GameState.credits)})
 
 
 func set_dialogue(speaker_key: String, dialogue_key: String, mood: String = "anxious") -> void:
