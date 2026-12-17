@@ -20,6 +20,7 @@ func get_save_preview() -> Dictionary:
 	var xp_val := maxi(0, int(data.get("xp", 0)))
 	var rank_val := GameState.get_rank_level_for_xp(xp_val)
 	var trust_val := clampi(int(data.get("trust", GameState.INITIAL_TRUST)), 0, 100)
+	var tier_val: int = clampi(int(data.get("shop_tier", 1)), GameState.MIN_SHOP_TIER, GameState.MAX_SHOP_TIER)
 
 	var archive_cnt := 0
 	var raw_archive: Variant = data.get("black_tape_archive", [])
@@ -30,6 +31,9 @@ func get_save_preview() -> Dictionary:
 	var raw_upgrades: Variant = data.get("purchased_upgrades", [])
 	if raw_upgrades is Array:
 		upgrade_cnt = raw_upgrades.size()
+	var raw_street_upgrades: Variant = data.get("street_upgrades", [])
+	if raw_street_upgrades is Array:
+		upgrade_cnt += (raw_street_upgrades as Array).size()
 
 	return {
 		"player_name": p_name,
@@ -38,6 +42,7 @@ func get_save_preview() -> Dictionary:
 		"xp": xp_val,
 		"rank_level": rank_val,
 		"trust": trust_val,
+		"shop_tier": tier_val,
 		"archive_count": archive_cnt,
 		"upgrade_count": upgrade_cnt
 	}
@@ -97,6 +102,10 @@ func _read_valid_save_dict() -> Dictionary:
 		return {}
 
 	if data.has("trust") and not _is_number(data.get("trust")):
+		return {}
+	if data.has("shop_tier") and not _is_number(data.get("shop_tier")):
+		return {}
+	if data.has("street_upgrades") and not (data.get("street_upgrades") is Array):
 		return {}
 
 	if int(night_raw) < 1 or int(cr_raw) < 0 or int(xp_raw) < 0:

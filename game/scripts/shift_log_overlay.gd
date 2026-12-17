@@ -236,9 +236,9 @@ func _populate_resume_preview() -> void:
 		"trust": str(s_trust),
 		"archive": str(s_arch),
 		"upgrades": str(s_upg),
-		"total": str(GameState.SHOP_UPGRADES.size())
+		"total": str(GameState.SHOP_UPGRADES.size() + GameState.STREET_UPGRADES.size())
 	})
-	continue_button.text = GameState.tr_fmt("SHIFT_LOG_CONTINUE_BTN", {
+	continue_button.text = GameState.tr_fmt("SHIFT_LOG_CONTINUE_STREET_BTN", {
 		"night": str(s_night)
 	})
 	reset_button.text = tr("SHIFT_LOG_RESET_BTN")

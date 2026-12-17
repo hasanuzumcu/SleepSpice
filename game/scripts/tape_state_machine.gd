@@ -214,7 +214,9 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 	if base_overheat > 0.0:
 		var night_penalty := minf(8.0, float(GameState.get_night_difficulty_level()) * 2.0)
 		var fan_bonus := 12.0 if GameState.has_upgrade("copper_fan") else 0.0
-		_overheat_limit = maxf(20.0, base_overheat - night_penalty + fan_bonus)
+		var is_crimson: bool = (String(case_data.get("aura", "")) == "crimson_alert")
+		var awning_bonus: float = 6.0 if (is_crimson and GameState.has_street_upgrade("warm_awning")) else 0.0
+		_overheat_limit = maxf(20.0, base_overheat - night_penalty + fan_bonus + awning_bonus)
 	else:
 		_overheat_limit = 0.0
 	if not preserve_heat:

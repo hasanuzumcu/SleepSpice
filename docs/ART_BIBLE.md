@@ -17,9 +17,16 @@
 - Anomali Sinyali (Kırmızı): `#FF3B4E`
 - Metin Beyazı: `#E8ECF2`
 
-## Uyku Jetonu HUD & FX Vurgusu (Özel Palet İstisnası)
-- **Açık Mavi (`#78E8FF`)** ve **Parlak Pembe (`#FF7AD9`)** tonları yalnızca **Uyku Jetonu** piksel ikonu (`10x10` / `12x12` px), 4 karelik kesikli parıltı (shimmer) döngüsü, kazanım/harcama parçacık efektleri ve huzurlu uyanış dağılma parıltısı için tanımlı özel vurgudur.
-- Bu istisna sırasında dahi `Nearest` doku filtresi (`TEXTURE_FILTER_NEAREST`), keskin tam sayı `270x480` piksel ızgarasına hizalama ve sıfır bulanıklık/anti-aliasing/yumuşak degrade kuralı kesinlikle korunur.
+## Genişletilmiş Neon-Noir Paleti (Faz 8+ — 32 Renge Kadar)
+- Faz 8 ve sonrası için katı 16 renk sınırı **Genişletilmiş Neon-Noir Paleti (32 renge kadar, piksel-net ve `Nearest` filtreli)** olarak güncellenmiştir.
+- **Kuşbakışı Sokak ve Zengin Gece Renkleri (`street_hub_overlay.gd`):**
+  - Derin gece moru / çivit asfalt: `#0C0E1C`, `#121528`, `#181D34`, `#222845`
+  - Koyu zümrüt / teal çatı ve kaldırım vurguları: `#0F242A`, `#17313B`, `#214552`, `#2F5F6E`
+  - Islak su birikintisi neon yansımaları, **Uyku Jetonu** (`10x10` / `12x12` px), vitrin tabelası ve FX: Açık Mavi (`#78E8FF`, `#3698C4`) ve Parlak Pembe (`#FF7AD9`, `#A8388B`)
+  - Sıcak turuncu-kehribar sokak lambası basamaklı haleleri ve vitrin/tente ışıltısı: `#FFB347`, `#FFE099`, `#B86F24`
+  - Uyuyan apartmanlarda titreşen rüya pencereleri: Kehribar (`#FFB347`), Lavanta (`#C9A0FF`), Turkuaz (`#4CE0D2`), Soluk Pembe (`#FF9CEE`)
+- **İç Tamir Sahnesi (`upper_scene_view.gd`):** Mevcut 4 auralı `aura_palette_swap.gdshader` geçişi bozulmaz; shader üzerinde ayrı bir piksel-net renkli detay katmanında uzak şehir ışıkları ve satın alınan sokak/vitrin geliştirmelerinin canlı renkleri gösterilir.
+- Bu genişletilmiş palet sırasında dahi `Nearest` doku filtresi (`TEXTURE_FILTER_NEAREST`), keskin tam sayı `270x480` piksel ızgarasına hizalama ve sıfır bulanıklık/anti-aliasing/yumuşak degrade kuralı kesinlikle korunur.
 
 ## Tipografi
 - Türkçe karakter destekli (ğ, ş, ı, İ, ö, ü, ç) piksel bitmap/TTF font zorunludur (örn. *Fusion Pixel* veya *Terminus*).

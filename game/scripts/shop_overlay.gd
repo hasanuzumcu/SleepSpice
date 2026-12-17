@@ -1,6 +1,7 @@
 extends Control
 
 signal next_night_requested()
+signal closed_to_street()
 signal item_purchased_fx(cost: int, anchor_pos: Vector2)
 
 const SleepTokenIconScript: GDScript = preload("res://scripts/sleep_token_icon.gd")
@@ -226,7 +227,7 @@ func _build_ui() -> void:
 		AudioManager.play_btn_click()
 		AudioManager.haptic_light()
 		visible = false
-		next_night_requested.emit()
+		closed_to_street.emit()
 	)
 	add_child(next_night_button)
 
@@ -328,9 +329,7 @@ func refresh_catalog() -> void:
 				Color("#78E8FF") if can_buy else Color("#5B677A")
 			)
 
-	next_night_button.text = GameState.tr_fmt("SHOP_NEXT_NIGHT_BTN", {
-		"night": str(GameState.current_night + 1)
-	})
+	next_night_button.text = tr("SHOP_BACK_TO_STREET_BTN")
 	queue_redraw()
 
 

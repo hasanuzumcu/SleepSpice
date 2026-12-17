@@ -2,6 +2,7 @@ extends Control
 
 const ShiftLogOverlayScript := preload("res://scripts/shift_log_overlay.gd")
 const MorningNotesOverlayScript := preload("res://scripts/morning_notes_overlay.gd")
+const StreetHubOverlayScript := preload("res://scripts/street_hub_overlay.gd")
 const ShopOverlayScript := preload("res://scripts/shop_overlay.gd")
 const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
 const TokenFxOverlayScript := preload("res://scripts/token_fx_overlay.gd")
@@ -40,6 +41,9 @@ const NIGHT3_AURA_ORDERS := [
 	["midnight_blue", "crimson_alert", "amber_fog", "violet_haze"]
 ]
 const SHIFT_CLOCK_SLOTS: Array[String] = ["01:15", "02:45", "04:10", "05:30"]
+const SHIFT_CLOCK_SLOTS_4: Array[String] = ["01:15", "02:45", "04:10", "05:30"]
+const SHIFT_CLOCK_SLOTS_5: Array[String] = ["00:45", "02:00", "03:15", "04:25", "05:35"]
+const SHIFT_CLOCK_SLOTS_6: Array[String] = ["00:30", "01:30", "02:30", "03:30", "04:30", "05:30"]
 const BASE_WIDTH := 270
 const BASE_HEIGHT := 480
 const AURA_TRANSITION_SEC := 1.5
@@ -52,6 +56,7 @@ const VISITOR_EXIT_SEC := 0.80
 
 var shift_log_overlay: Control = null
 var morning_notes_overlay: Control = null
+var street_hub_overlay: Control = null
 var shop_overlay: Control = null
 var mute_toggle_button: Button = null
 var token_fx_overlay: Control = null
@@ -108,15 +113,26 @@ func _setup_overlays() -> void:
 	morning_notes_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
 	morning_notes_overlay.z_index = 20
 	morning_notes_overlay.visible = false
-	morning_notes_overlay.connect("shop_requested", _on_shop_requested)
+	morning_notes_overlay.connect("shop_requested", _on_morning_street_requested)
 	safe_frame.add_child(morning_notes_overlay)
+
+	street_hub_overlay = StreetHubOverlayScript.new()
+	street_hub_overlay.position = Vector2.ZERO
+	street_hub_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
+	street_hub_overlay.z_index = 20
+	street_hub_overlay.visible = false
+	street_hub_overlay.connect("start_shift_requested", _on_street_start_shift_requested)
+	street_hub_overlay.connect("workbench_requested", _on_shop_requested)
+	street_hub_overlay.connect("item_purchased_fx", _on_shop_item_purchased_fx)
+	safe_frame.add_child(street_hub_overlay)
 
 	shop_overlay = ShopOverlayScript.new()
 	shop_overlay.position = Vector2.ZERO
 	shop_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
-	shop_overlay.z_index = 21
+	shop_overlay.z_index = 22
 	shop_overlay.visible = false
 	shop_overlay.connect("next_night_requested", _on_next_night_requested)
+	shop_overlay.connect("closed_to_street", _on_shop_closed_to_street)
 	shop_overlay.connect("item_purchased_fx", _on_shop_item_purchased_fx)
 	safe_frame.add_child(shop_overlay)
 
@@ -137,18 +153,12 @@ func _on_shift_started() -> void:
 	GameState.reset_full_campaign(true)
 	SaveManager.save_game()
 	_minigame_bag.clear()
-	_prepare_night_playlist(GameState.current_night)
-	current_case_idx = 0
-	if not _active_night_cases.is_empty():
-		_load_case_dict(_active_night_cases[0], false)
+	_open_street_hub()
 
 
 func _on_continue_shift_requested() -> void:
 	GameState.begin_night_shift()
-	_prepare_night_playlist(GameState.current_night)
-	current_case_idx = 0
-	if not _active_night_cases.is_empty():
-		_load_case_dict(_active_night_cases[0], false)
+	_open_street_hub()
 
 
 func _on_debug_skip_night2_requested() -> void:
@@ -163,14 +173,48 @@ func _on_debug_skip_night2_requested() -> void:
 	GameState.night_changed.emit(2)
 	GameState.begin_night_shift()
 	SaveManager.save_game()
-	_prepare_night_playlist(2)
-	current_case_idx = 0
-	if not _active_night_cases.is_empty():
-		_load_case_dict(_active_night_cases[0], false)
+	_open_street_hub()
+
+
+func _open_street_hub(open_drawer: bool = false) -> void:
+	_kill_advance_tween()
+	_set_deck_interactive(false)
+	upper_scene.call("hide_visitor_immediate")
+	upper_scene.call("hide_dialogue")
+	upper_scene.call("set_cassette_on_counter", false, false)
+	upper_scene.call("set_rem_status_visible", false)
+	upper_scene.call("set_deep_dream_active", false)
+	if street_hub_overlay != null:
+		street_hub_overlay.call("open_street_hub", open_drawer)
+
+
+func _on_morning_street_requested() -> void:
+	_kill_advance_tween()
+	if token_fx_overlay != null:
+		token_fx_overlay.call("clear_fx")
+	GameState.advance_to_next_night()
+	SaveManager.save_game()
+	_open_street_hub(false)
 
 
 func _on_shop_requested() -> void:
 	shop_overlay.call("open_shop")
+
+
+func _on_shop_closed_to_street() -> void:
+	if street_hub_overlay != null:
+		street_hub_overlay.call("refresh_hub")
+
+
+func _on_street_start_shift_requested() -> void:
+	_kill_advance_tween()
+	if token_fx_overlay != null:
+		token_fx_overlay.call("clear_fx")
+	GameState.begin_night_shift()
+	_prepare_night_playlist(GameState.current_night)
+	current_case_idx = 0
+	if not _active_night_cases.is_empty():
+		_load_case_dict(_active_night_cases[0], false)
 
 
 func _on_next_night_requested() -> void:
@@ -205,6 +249,7 @@ func _prepare_boot_backdrop(night_num: int) -> void:
 	upper_scene.call("hide_dialogue")
 	upper_scene.call("set_cassette_on_counter", false, false)
 	upper_scene.call("set_rem_status_visible", false)
+	upper_scene.call("set_deep_dream_active", bool(active_case.get("is_deep_dream", false)))
 
 
 func _get_preview_case_for_night(night_num: int) -> Dictionary:
@@ -232,40 +277,76 @@ func _get_night_aura_order(night_num: int) -> Array:
 	return NIGHT3_AURA_ORDERS[idx]
 
 
+func _get_clock_slots_for_count(count: int) -> Array[String]:
+	if count >= 6:
+		return SHIFT_CLOCK_SLOTS_6
+	if count == 5:
+		return SHIFT_CLOCK_SLOTS_5
+	return SHIFT_CLOCK_SLOTS_4
+
+
 func _prepare_night_playlist(night_num: int) -> void:
 	_active_night_cases.clear()
 	if _night_registry == null:
 		_night_registry = MinigameRegistryScript.new()
 
+	var target_count: int = clampi(GameState.get_cases_per_night(), 4, 6)
+	var clock_slots: Array[String] = _get_clock_slots_for_count(target_count)
+	var selected_paths: Array[String] = []
+	var assign_dynamic_flags: Array[bool] = []
+
 	if night_num <= 1:
 		for path in NIGHT_1_CASE_PATHS:
-			var case_dict := _read_case_dict(path)
-			if not case_dict.is_empty():
-				_active_night_cases.append(case_dict)
-		return
-
-	if night_num == 2:
+			selected_paths.append(path)
+			assign_dynamic_flags.append(false)
+		for extra_i in range(target_count - 4):
+			if extra_i < NIGHT_2_CASE_PATHS.size():
+				selected_paths.append(NIGHT_2_CASE_PATHS[extra_i])
+				assign_dynamic_flags.append(true)
+	elif night_num == 2:
 		for path in NIGHT_2_CASE_PATHS:
-			var case_dict := _read_case_dict(path)
-			if not case_dict.is_empty():
-				_active_night_cases.append(case_dict)
-		return
+			selected_paths.append(path)
+			assign_dynamic_flags.append(false)
+		for extra_i in range(target_count - 4):
+			if extra_i < NIGHT_1_CASE_PATHS.size():
+				selected_paths.append(NIGHT_1_CASE_PATHS[extra_i])
+				assign_dynamic_flags.append(true)
+	else:
+		var aura_order: Array = _get_night_aura_order(night_num)
+		var extra_paths: Array[String] = []
+		for i in range(aura_order.size()):
+			var aura_id: String = String(aura_order[i])
+			var aura_idx: int = AURA_ORDER.find(aura_id)
+			var pair_var: Variant = AURA_CASE_PAIRS.get(aura_id, [])
+			var pair: Array = pair_var as Array if pair_var is Array else []
+			if pair.is_empty():
+				continue
+			var pair_idx: int = (night_num + aura_idx) % pair.size()
+			var main_path: String = String(pair[pair_idx])
+			if not selected_paths.has(main_path):
+				selected_paths.append(main_path)
+				assign_dynamic_flags.append(true)
+			var alt_idx: int = (pair_idx + 1) % pair.size()
+			var alt_path: String = String(pair[alt_idx])
+			if not extra_paths.has(alt_path):
+				extra_paths.append(alt_path)
+		for extra_path in extra_paths:
+			if selected_paths.size() >= target_count:
+				break
+			if not selected_paths.has(extra_path):
+				selected_paths.append(extra_path)
+				assign_dynamic_flags.append(true)
 
-	var aura_order := _get_night_aura_order(night_num)
-	for i in range(aura_order.size()):
-		var aura_id := String(aura_order[i])
-		var aura_idx := AURA_ORDER.find(aura_id)
-		var pair: Array = AURA_CASE_PAIRS.get(aura_id, [])
-		if pair.is_empty():
-			continue
-		var pair_idx := (night_num + aura_idx) % pair.size()
-		var case_dict := _read_case_dict(String(pair[pair_idx]))
+	var limit: int = mini(target_count, selected_paths.size())
+	for i in range(limit):
+		var case_dict: Dictionary = _read_case_dict(selected_paths[i])
 		if case_dict.is_empty():
 			continue
 		case_dict["case_number"] = i + 1
 		case_dict["night"] = night_num
-		case_dict["clock"] = SHIFT_CLOCK_SLOTS[i]
-		if _night_registry != null and _night_registry.has_method("build_dynamic_night_actions"):
+		case_dict["clock"] = clock_slots[i] if i < clock_slots.size() else SHIFT_CLOCK_SLOTS[0]
+		case_dict["is_deep_dream"] = false
+		if assign_dynamic_flags[i] and _night_registry != null and _night_registry.has_method("build_dynamic_night_actions"):
 			var dynamic_actions: Variant = _night_registry.call(
 				"build_dynamic_night_actions",
 				case_dict,
@@ -276,6 +357,10 @@ func _prepare_night_playlist(night_num: int) -> void:
 			if dynamic_actions is Dictionary and not (dynamic_actions as Dictionary).is_empty():
 				case_dict["action_minigames"] = dynamic_actions
 		_active_night_cases.append(case_dict)
+
+	if GameState.has_street_upgrade("roof_rem_antenna") and not _active_night_cases.is_empty():
+		var deep_idx: int = _rng.randi_range(0, _active_night_cases.size() - 1)
+		_active_night_cases[deep_idx]["is_deep_dream"] = true
 
 
 func _read_case_dict(path: String) -> Dictionary:
@@ -332,6 +417,7 @@ func _load_case_dict(case_dict: Dictionary, smooth_aura: bool = false) -> void:
 	upper_scene.call("hide_dialogue")
 	upper_scene.call("set_cassette_on_counter", false, false)
 	upper_scene.call("set_rem_status_visible", false)
+	upper_scene.call("set_deep_dream_active", bool(active_case.get("is_deep_dream", false)))
 	if smooth_aura:
 		upper_scene.call("transition_to_aura", aura_id, AURA_TRANSITION_SEC)
 	else:
@@ -405,8 +491,9 @@ func _on_case_evaluated(result: Dictionary) -> void:
 	var res_id := String(result.get("result_id", "UNTOUCHED"))
 	var mg_score := float(result.get("minigame_score", 0.0))
 	var rem_penalty := float(result.get("rem_penalty", 0.0))
+	var is_deep_dream: bool = bool(active_case.get("is_deep_dream", false))
 	var prev_cr := GameState.credits
-	var reward: Dictionary = GameState.award_case_reward(res_id, mg_score, rem_penalty)
+	var reward: Dictionary = GameState.award_case_reward(res_id, mg_score, rem_penalty, is_deep_dream)
 	var earned_cr := int(reward.get("cr", 0))
 	var earned_xp := int(reward.get("xp", 0))
 	var trust_delta := int(reward.get("trust_delta", 0))
@@ -500,10 +587,14 @@ func _advance_night_sequence() -> void:
 
 
 func _open_morning_notes() -> void:
+	var neon_bonus: int = GameState.finalize_night_bonuses()
+	if neon_bonus > 0:
+		SaveManager.save_game()
 	upper_scene.call("set_header_info", GameState.current_night, tr("MORNING_CLOCK"))
 	upper_scene.call("transition_to_aura", "amber_fog", AURA_TRANSITION_SEC)
 	upper_scene.call("hide_dialogue")
 	upper_scene.call("set_rem_status_visible", false)
+	upper_scene.call("set_deep_dream_active", false)
 	_set_deck_interactive(false)
 	morning_notes_overlay.call(
 		"show_summary",
