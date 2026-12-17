@@ -6,11 +6,14 @@ enum State {
 	LOADING_CASE,
 	SCRUBBING,
 	APPLYING_ACTION,
+	MINIGAME,
 	PLAYING,
 	RESULT
 }
 
 const PatchSelectorBarScript := preload("res://scripts/patch_selector_bar.gd")
+const MinigameRegistryScript := preload("res://scripts/minigames/minigame_registry.gd")
+const MinigameOverlayScript := preload("res://scripts/minigames/minigame_overlay.gd")
 const FREQ_STEP_SHORT_KEYS: Array[String] = [
 	"FREQ_STEP_LOW_SHORT",
 	"FREQ_STEP_MID_SHORT",
@@ -41,6 +44,9 @@ const OVERHEAT_WARN_SEC := 10
 @onready var play_button: Button = $ActionRow/PlayButton
 
 var patch_selector: Control = null
+var minigame_registry: RefCounted = null
+var minigame_overlay: Control = null
+var _pending_mg_ctx: Dictionary = {}
 
 var current_state: State = State.LOADING_CASE
 var case_data: Dictionary = {}
@@ -67,7 +73,9 @@ var _deck_base_pos: Vector2 = Vector2(0, 240)
 func _ready() -> void:
 	_osc_base_pos = Vector2(roundi(oscilloscope.position.x), roundi(oscilloscope.position.y))
 	_deck_base_pos = Vector2(roundi(position.x), roundi(position.y))
+	minigame_registry = MinigameRegistryScript.new()
 	_setup_patch_selector()
+	_setup_minigame_overlay()
 	_apply_localized_button_captions()
 	freq_button.pressed.connect(_on_freq_pressed)
 	rewind_button.pressed.connect(_on_rewind_pressed)
@@ -90,6 +98,16 @@ func _setup_patch_selector() -> void:
 	add_child(patch_selector)
 
 
+func _setup_minigame_overlay() -> void:
+	minigame_overlay = MinigameOverlayScript.new()
+	minigame_overlay.position = Vector2.ZERO
+	minigame_overlay.size = Vector2(270, 240)
+	minigame_overlay.z_index = 10
+	minigame_overlay.visible = false
+	minigame_overlay.connect("completed", _on_minigame_completed)
+	add_child(minigame_overlay)
+
+
 func _apply_localized_button_captions() -> void:
 	_update_freq_button_caption()
 	rewind_button.text = tr("BTN_REWIND")
@@ -103,9 +121,11 @@ func set_deck_paused(paused: bool) -> void:
 	deck_paused = paused
 	if paused:
 		_hide_patch_selector()
+		_close_minigame_silently()
 
 
 func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat: bool = false) -> void:
+	_close_minigame_silently()
 	_kill_state_tween()
 	_kill_shake_tween()
 	_hide_patch_selector()
@@ -157,7 +177,11 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 func _process(delta: float) -> void:
 	if not _overheat_active or deck_paused:
 		return
-	if current_state != State.SCRUBBING and current_state != State.APPLYING_ACTION:
+	if (
+		current_state != State.SCRUBBING
+		and current_state != State.APPLYING_ACTION
+		and current_state != State.MINIGAME
+	):
 		return
 
 	var prev_rem := ceili(_overheat_limit - _heat_elapsed)
@@ -169,6 +193,16 @@ func _process(delta: float) -> void:
 		var urgency_pitch := 1.0 + float(OVERHEAT_WARN_SEC - new_rem) * 0.018
 		AudioManager.play_overheat_beep(urgency_pitch)
 
+	if minigame_overlay != null and minigame_overlay.visible:
+		minigame_overlay.call(
+			"set_overheat_state",
+			_overheat_active,
+			_heat_elapsed,
+			_overheat_limit,
+			_is_burned,
+			_heat_blink_accum
+		)
+
 	queue_redraw()
 
 	if _heat_elapsed >= _overheat_limit:
@@ -176,6 +210,7 @@ func _process(delta: float) -> void:
 
 
 func _trigger_overheat_burn() -> void:
+	_close_minigame_silently()
 	_overheat_active = false
 	_is_burned = true
 	_kill_state_tween()
@@ -265,7 +300,12 @@ func _remove_case_from_black_tape(cid: String) -> void:
 func _transition_to(next_state: State) -> void:
 	current_state = next_state
 	var can_edit := (current_state == State.SCRUBBING)
-	var is_busy := (current_state == State.PLAYING or current_state == State.APPLYING_ACTION or current_state == State.RESULT)
+	var is_busy := (
+		current_state == State.PLAYING
+		or current_state == State.APPLYING_ACTION
+		or current_state == State.MINIGAME
+		or current_state == State.RESULT
+	)
 
 	tape_strip.set("interaction_locked", is_busy)
 	cut_button.disabled = not can_edit
@@ -302,6 +342,19 @@ func _on_freq_pressed() -> void:
 		return
 	AudioManager.play_btn_click()
 	_hide_patch_selector()
+	if minigame_registry != null and not runtime_frames.is_empty():
+		var freq_spec: Dictionary = minigame_registry.resolve_for_action(
+			"FREQ",
+			case_data,
+			runtime_frames[selected_frame_idx]
+		)
+		if not freq_spec.is_empty():
+			if _is_freq_tuned():
+				_set_status_text("STATUS_FREQ_ALREADY_LOCKED", Color("#39D98A"))
+				AudioManager.haptic_light()
+				return
+			if _try_launch_minigame("FREQ", {}):
+				return
 	freq_step = (freq_step + 1) % 3
 	_update_freq_button_caption()
 	tape_strip.call("set_freq_tuned", _is_freq_tuned())
@@ -386,6 +439,20 @@ func _on_patch_button_pressed() -> void:
 func _on_patch_symbol_selected(patch_id: String) -> void:
 	if deck_paused or current_state != State.SCRUBBING or runtime_frames.is_empty():
 		return
+	if GameState.get_patch_stock(patch_id) <= 0:
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
+		oscilloscope.call("trigger_flash", "DENY")
+		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
+		return
+	if not _try_launch_minigame("PATCH", {"patch_id": patch_id}):
+		_apply_patch_to_frame(patch_id)
+
+
+func _apply_patch_to_frame(patch_id: String) -> void:
+	if runtime_frames.is_empty():
+		return
 	var frame := runtime_frames[selected_frame_idx]
 	var prev_patch := String(frame.get("patch_id", ""))
 	if not prev_patch.is_empty():
@@ -465,6 +532,14 @@ func _on_action_requested(action_id: String) -> void:
 		return
 
 	# CUT intervention
+	if not _try_launch_minigame("CUT", {}):
+		_apply_cut_to_frame()
+
+
+func _apply_cut_to_frame() -> void:
+	if runtime_frames.is_empty():
+		return
+	var frame := runtime_frames[selected_frame_idx]
 	var prev_patch := String(frame.get("patch_id", ""))
 	if not prev_patch.is_empty():
 		GameState.refund_patch(prev_patch)
@@ -486,6 +561,92 @@ func _on_action_requested(action_id: String) -> void:
 	_sync_oscilloscope_and_time()
 	_set_status_text("STATUS_ACTION_CUT", Color("#E09F3E"))
 	_return_to_scrubbing_after_delay()
+
+
+func _try_launch_minigame(action_id: String, ctx: Dictionary) -> bool:
+	if minigame_registry == null or minigame_overlay == null or runtime_frames.is_empty():
+		return false
+	var spec: Dictionary = minigame_registry.call(
+		"resolve_for_action",
+		action_id,
+		case_data,
+		runtime_frames[selected_frame_idx]
+	)
+	if spec.is_empty():
+		return false
+	_hide_patch_selector()
+	_pending_mg_ctx = ctx.duplicate(true)
+	_pending_mg_ctx["action"] = action_id
+	_pending_mg_ctx["frame_idx"] = selected_frame_idx
+	_transition_to(State.MINIGAME)
+	var ok: bool = bool(minigame_overlay.call(
+		"open_minigame",
+		minigame_registry,
+		String(spec.get("minigame_id", "")),
+		spec.get("config", {}),
+		_pending_mg_ctx
+	))
+	minigame_overlay.call(
+		"set_overheat_state",
+		_overheat_active,
+		_heat_elapsed,
+		_overheat_limit,
+		_is_burned,
+		_heat_blink_accum
+	)
+	if not ok:
+		_pending_mg_ctx.clear()
+		_transition_to(State.SCRUBBING)
+		return false
+	AudioManager.haptic_light()
+	return true
+
+
+func _close_minigame_silently() -> void:
+	if minigame_overlay != null and bool(minigame_overlay.call("is_open")):
+		minigame_overlay.call("force_close")
+	_pending_mg_ctx.clear()
+	if current_state == State.MINIGAME:
+		_transition_to(State.SCRUBBING)
+
+
+func _on_minigame_completed(success: bool, score: float) -> void:
+	var ctx := _pending_mg_ctx.duplicate(true)
+	_pending_mg_ctx.clear()
+	if _is_burned or current_state != State.MINIGAME:
+		return
+	selected_frame_idx = clampi(int(ctx.get("frame_idx", selected_frame_idx)), 0, max(0, runtime_frames.size() - 1))
+	_transition_to(State.SCRUBBING)
+	var action_id := String(ctx.get("action", ""))
+	if score < 0.0:
+		AudioManager.haptic_light()
+		_set_status_text("STATUS_MG_CANCELLED", Color("#8A95A6"))
+		return
+	if success:
+		if action_id == "CUT":
+			_apply_cut_to_frame()
+		elif action_id == "PATCH":
+			_apply_patch_to_frame(String(ctx.get("patch_id", "")))
+		elif action_id == "FREQ":
+			freq_step = target_freq_step
+			_update_freq_button_caption()
+			tape_strip.call("set_freq_tuned", true)
+			cassette_bay.call("advance_reels", 1)
+			_sync_oscilloscope_and_time()
+			oscilloscope.call("trigger_flash", "PATCH")
+			AudioManager.haptic_light()
+			_set_status_text("STATUS_FREQ_LOCKED", Color("#39D98A"))
+	else:
+		AudioManager.play_anomaly_buzz()
+		AudioManager.haptic_error()
+		_trigger_panel_shake(2, 0.056, true)
+		oscilloscope.call("trigger_flash", "DENY")
+		if action_id == "CUT":
+			_set_status_text("STATUS_MG_CUT_FAILED", Color("#FF3B4E"))
+		elif action_id == "PATCH":
+			_set_status_text("STATUS_MG_PATCH_FAILED", Color("#FF3B4E"))
+		elif action_id == "FREQ":
+			_set_status_text("STATUS_MG_WAVE_FAILED", Color("#FF3B4E"))
 
 
 func _return_to_scrubbing_after_delay() -> void:

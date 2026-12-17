@@ -69,11 +69,7 @@ func emit_prompt_key(locale_key: String, color: Color = Color("#8A95A6"), params
 
 
 func is_emulated_touch(event: InputEvent) -> bool:
-	if event is InputEventScreenTouch:
-		return (event as InputEventScreenTouch).device == InputEvent.DEVICE_ID_EMULATION
-	if event is InputEventScreenDrag:
-		return (event as InputEventScreenDrag).device == InputEvent.DEVICE_ID_EMULATION
-	return false
+	return event.device == InputEvent.DEVICE_ID_EMULATION
 
 
 func draw_pixel_cable(from_pt: Vector2i, to_pt: Vector2i, col: Color, thickness: int = 2) -> void:

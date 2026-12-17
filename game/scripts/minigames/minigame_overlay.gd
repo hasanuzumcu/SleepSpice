@@ -172,8 +172,7 @@ func _clear_active_minigame(silent_abort: bool) -> void:
 	active_minigame = null
 	if silent_abort and prev.has_method("abort_silently"):
 		prev.call("abort_silently")
-	if prev.get_parent() != null:
-		prev.get_parent().remove_child(prev)
+	prev.visible = false
 	prev.queue_free()
 
 

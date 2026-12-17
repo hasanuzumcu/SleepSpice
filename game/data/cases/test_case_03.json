@@ -15,6 +15,13 @@
 	"overheat_seconds": 35.0,
 	"total_duration": "02:50",
 	"initial_frame_index": 0,
+	"action_minigames": {
+		"PATCH": "splice_wires",
+		"CUT": {
+			"minigame_id": "precision_cut",
+			"cursor_speed": 138.0
+		}
+	},
 	"frames": [
 		{
 			"id": "frame_01",
