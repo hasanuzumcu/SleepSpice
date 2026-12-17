@@ -9,10 +9,21 @@ signal rank_changed(new_rank_level: int)
 signal coolant_stock_changed(new_stock: int)
 signal upgrades_changed()
 signal night_changed(new_night: int)
+signal trust_changed(new_trust: int, delta: int)
 
 const DEFAULT_NAME_KEY := "DEFAULT_PLAYER_NAME"
 const INITIAL_PATCH_STOCK := 2
 const MAX_CONSUMABLE_STOCK := 99
+const INITIAL_TRUST := 50
+const MIN_TRUST := 0
+const MAX_TRUST := 100
+
+const TRUST_TIERS := [
+	{"id": "suspicious", "min": 0, "max": 34, "title_key": "TRUST_TIER_SUSPICIOUS", "bonus_pct": -15, "income_mult": 0.85, "color": "#FF3B4E"},
+	{"id": "familiar", "min": 35, "max": 69, "title_key": "TRUST_TIER_FAMILIAR", "bonus_pct": 0, "income_mult": 1.00, "color": "#E09F3E"},
+	{"id": "trusted", "min": 70, "max": 89, "title_key": "TRUST_TIER_TRUSTED", "bonus_pct": 15, "income_mult": 1.15, "color": "#39D98A"},
+	{"id": "sanctuary", "min": 90, "max": 100, "title_key": "TRUST_TIER_SANCTUARY", "bonus_pct": 30, "income_mult": 1.30, "color": "#F4C95D"}
+]
 
 const PATCH_DEFS := [
 	{"id": "open_door", "name_key": "PATCH_OPEN_DOOR"},
@@ -36,9 +47,11 @@ const SHOP_CONSUMABLES := [
 ]
 
 const SHOP_UPGRADES := [
-	{"id": "copper_fan", "price": 110, "name_key": "SHOP_UPG_FAN", "desc_key": "SHOP_DESC_FAN"},
-	{"id": "precision_scope", "price": 130, "name_key": "SHOP_UPG_SCOPE", "desc_key": "SHOP_DESC_SCOPE"},
-	{"id": "dual_reel_motor", "price": 140, "name_key": "SHOP_UPG_MOTOR", "desc_key": "SHOP_DESC_MOTOR"}
+	{"id": "copper_fan", "price": 110, "req_trust": 0, "name_key": "SHOP_UPG_FAN", "desc_key": "SHOP_DESC_FAN"},
+	{"id": "precision_scope", "price": 130, "req_trust": 0, "name_key": "SHOP_UPG_SCOPE", "desc_key": "SHOP_DESC_SCOPE"},
+	{"id": "dual_reel_motor", "price": 140, "req_trust": 0, "name_key": "SHOP_UPG_MOTOR", "desc_key": "SHOP_DESC_MOTOR"},
+	{"id": "rem_stabilizer", "price": 160, "req_trust": 60, "name_key": "SHOP_UPG_ANTENNA", "desc_key": "SHOP_DESC_ANTENNA"},
+	{"id": "dream_catcher_lamp", "price": 210, "req_trust": 75, "name_key": "SHOP_UPG_LAMP", "desc_key": "SHOP_DESC_LAMP"}
 ]
 
 const CASE_REWARD_TABLE := {
@@ -73,6 +86,9 @@ var night_credits_earned: int = 0
 var night_xp_earned: int = 0
 var night_start_rank_level: int = 1
 var night_rank_leveled_up: bool = false
+var trust: int = INITIAL_TRUST
+var night_trust_delta: int = 0
+var night_start_trust: int = INITIAL_TRUST
 
 
 func _ready() -> void:
@@ -194,6 +210,9 @@ func purchase_shop_item(item_id: String) -> bool:
 		if String(upg["id"]) == item_id:
 			if has_upgrade(item_id):
 				return false
+			var req_trust := int(upg.get("req_trust", 0))
+			if not meets_trust_requirement(req_trust):
+				return false
 			var price := int(upg["price"])
 			if not can_afford(price):
 				return false
@@ -203,6 +222,29 @@ func purchase_shop_item(item_id: String) -> bool:
 			upgrades_changed.emit()
 			return true
 
+	return false
+
+
+func get_trust_tier_info(target_trust: int = -1) -> Dictionary:
+	var val := trust if target_trust < 0 else clampi(target_trust, MIN_TRUST, MAX_TRUST)
+	for tier in TRUST_TIERS:
+		if val >= int(tier["min"]) and val <= int(tier["max"]):
+			return tier
+	return TRUST_TIERS[1]
+
+
+func get_trust_income_multiplier(target_trust: int = -1) -> float:
+	return float(get_trust_tier_info(target_trust).get("income_mult", 1.0))
+
+
+func meets_trust_requirement(req_trust: int) -> bool:
+	return trust >= req_trust
+
+
+func is_upgrade_unlocked(upgrade_id: String) -> bool:
+	for upg in SHOP_UPGRADES:
+		if String(upg["id"]) == upgrade_id:
+			return meets_trust_requirement(int(upg.get("req_trust", 0)))
 	return false
 
 
@@ -254,20 +296,29 @@ func get_night_difficulty_level() -> int:
 	return maxi(0, current_night - 1)
 
 
-func award_case_reward(result_id: String, minigame_score: float = 0.0) -> Dictionary:
+func award_case_reward(result_id: String, minigame_score: float = 0.0, rem_penalty: float = 0.0) -> Dictionary:
 	var row: Dictionary = CASE_REWARD_TABLE.get(result_id, CASE_REWARD_TABLE["UNTOUCHED"])
 	var base_cr := int(row["cr"])
 	var base_xp := int(row["xp"])
 	var is_repair := bool(row["repair"])
 
+	var clamped_score := clampf(minigame_score, 0.0, 1.0)
 	var earned_cr := 0
 	var earned_xp := base_xp
 	if is_repair:
-		var clamped_score := clampf(minigame_score, 0.0, 1.0)
 		var perf_cr := roundi(clamped_score * 10.0)
 		var perf_xp := roundi(clamped_score * 10.0)
-		earned_cr = roundi(float(base_cr + perf_cr) * get_rank_income_multiplier())
+		var income_mult := get_rank_income_multiplier() * get_trust_income_multiplier()
+		if has_upgrade("dream_catcher_lamp") and (result_id == "PATCH" or result_id == "COPY_PATCH"):
+			income_mult *= 1.15
+		earned_cr = maxi(1, roundi(float(base_cr + perf_cr) * income_mult))
 		earned_xp = base_xp + perf_xp
+
+	var raw_trust_delta := _compute_trust_delta(result_id, clamped_score, rem_penalty)
+	var prev_trust := trust
+	trust = clampi(trust + raw_trust_delta, MIN_TRUST, MAX_TRUST)
+	var applied_trust_delta := trust - prev_trust
+	night_trust_delta = trust - night_start_trust
 
 	credits += earned_cr
 	night_credits_earned += earned_cr
@@ -283,13 +334,44 @@ func award_case_reward(result_id: String, minigame_score: float = 0.0) -> Dictio
 
 	credits_changed.emit(credits)
 	xp_changed.emit(xp, rank_level)
+	trust_changed.emit(trust, applied_trust_delta)
 
 	return {
 		"cr": earned_cr,
 		"xp": earned_xp,
+		"trust_delta": applied_trust_delta,
+		"trust": trust,
 		"leveled_up": leveled_up,
 		"new_rank": rank_level
 	}
+
+
+func _compute_trust_delta(result_id: String, clamped_score: float, rem_penalty: float) -> int:
+	var lamp_bonus := 2 if has_upgrade("dream_catcher_lamp") else 0
+	match result_id:
+		"PATCH", "COPY_PATCH":
+			var base := 6
+			if rem_penalty <= 0.01 and clamped_score >= 0.85:
+				base = 8
+			elif rem_penalty <= 0.50 and clamped_score >= 0.65:
+				base = 7
+			elif rem_penalty >= 2.0:
+				base = maxi(4, 6 - floori(rem_penalty * 0.5))
+			return base + lamp_bonus
+		"CUT", "COPY_CUT":
+			return 1 if rem_penalty >= 2.5 else 2
+		"COPY":
+			return -5
+		"UNTOUCHED":
+			var pen := (1 if rem_penalty >= 1.0 else 0) + (1 if rem_penalty >= 2.5 else 0)
+			return clampi(-8 - pen, -12, -8)
+		"WRONG_FRAME":
+			var pen_wf := (1 if rem_penalty >= 1.5 else 0) + (1 if rem_penalty >= 3.0 else 0)
+			return clampi(-10 - pen_wf, -12, -8)
+		"OVERHEAT":
+			return -12
+		_:
+			return -8
 
 
 func has_archived_signal(case_id: String, frame_id: String, night_filter: int = -1) -> bool:
@@ -331,6 +413,8 @@ func begin_night_shift() -> void:
 	night_xp_earned = 0
 	night_start_rank_level = rank_level
 	night_rank_leveled_up = false
+	night_start_trust = trust
+	night_trust_delta = 0
 
 
 func reset_night_state() -> void:
@@ -348,6 +432,7 @@ func reset_full_campaign(keep_player_name: bool = false) -> void:
 	credits = 0
 	xp = 0
 	rank_level = 1
+	trust = INITIAL_TRUST
 	coolant_stock = 0
 	purchased_upgrades.clear()
 	black_tape_archive.clear()
@@ -361,6 +446,7 @@ func reset_full_campaign(keep_player_name: bool = false) -> void:
 	credits_changed.emit(credits)
 	xp_changed.emit(xp, rank_level)
 	rank_changed.emit(rank_level)
+	trust_changed.emit(trust, 0)
 	coolant_stock_changed.emit(coolant_stock)
 	upgrades_changed.emit()
 	black_tape_updated.emit(0)
@@ -373,6 +459,7 @@ func get_save_dict() -> Dictionary:
 		"credits": credits,
 		"xp": xp,
 		"rank_level": rank_level,
+		"trust": trust,
 		"coolant_stock": coolant_stock,
 		"patch_inventory": patch_inventory.duplicate(true),
 		"purchased_upgrades": purchased_upgrades.duplicate(),
@@ -388,6 +475,7 @@ func apply_save_dict(data: Dictionary) -> void:
 	credits = maxi(0, int(data.get("credits", 0)))
 	xp = maxi(0, int(data.get("xp", 0)))
 	rank_level = get_rank_level_for_xp(xp)
+	trust = clampi(int(data.get("trust", INITIAL_TRUST)), MIN_TRUST, MAX_TRUST)
 	coolant_stock = clampi(int(data.get("coolant_stock", 0)), 0, MAX_CONSUMABLE_STOCK)
 
 	patch_inventory.clear()
@@ -424,6 +512,7 @@ func apply_save_dict(data: Dictionary) -> void:
 	credits_changed.emit(credits)
 	xp_changed.emit(xp, rank_level)
 	rank_changed.emit(rank_level)
+	trust_changed.emit(trust, 0)
 	coolant_stock_changed.emit(coolant_stock)
 	patch_inventory_changed.emit()
 	upgrades_changed.emit()

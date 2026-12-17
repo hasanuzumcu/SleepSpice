@@ -4,6 +4,7 @@ const ShiftLogOverlayScript := preload("res://scripts/shift_log_overlay.gd")
 const MorningNotesOverlayScript := preload("res://scripts/morning_notes_overlay.gd")
 const ShopOverlayScript := preload("res://scripts/shop_overlay.gd")
 const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
+const TokenFxOverlayScript := preload("res://scripts/token_fx_overlay.gd")
 const MinigameRegistryScript := preload("res://scripts/minigames/minigame_registry.gd")
 
 const NIGHT_1_CASE_PATHS: Array[String] = [
@@ -53,6 +54,7 @@ var shift_log_overlay: Control = null
 var morning_notes_overlay: Control = null
 var shop_overlay: Control = null
 var mute_toggle_button: Button = null
+var token_fx_overlay: Control = null
 
 var active_case: Dictionary = {}
 var current_case_idx: int = 0
@@ -75,6 +77,8 @@ func _ready() -> void:
 	_setup_overlays()
 
 	lower_deck.connect("case_evaluated", _on_case_evaluated)
+	lower_deck.connect("rem_state_changed", _on_rem_state_changed)
+	lower_deck.connect("visitor_glitch_requested", _on_visitor_glitch_requested)
 	upper_scene.connect("visitor_entered", _on_visitor_entered)
 	upper_scene.connect("visitor_exited", _on_visitor_exited)
 	upper_scene.connect("dialogue_choice_selected", _on_dialogue_choice_selected)
@@ -113,6 +117,7 @@ func _setup_overlays() -> void:
 	shop_overlay.z_index = 21
 	shop_overlay.visible = false
 	shop_overlay.connect("next_night_requested", _on_next_night_requested)
+	shop_overlay.connect("item_purchased_fx", _on_shop_item_purchased_fx)
 	safe_frame.add_child(shop_overlay)
 
 	mute_toggle_button = MuteToggleButtonScript.new()
@@ -120,6 +125,12 @@ func _setup_overlays() -> void:
 	mute_toggle_button.size = Vector2(28, 28)
 	mute_toggle_button.z_index = 25
 	safe_frame.add_child(mute_toggle_button)
+
+	token_fx_overlay = TokenFxOverlayScript.new()
+	token_fx_overlay.position = Vector2.ZERO
+	token_fx_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
+	token_fx_overlay.z_index = 30
+	safe_frame.add_child(token_fx_overlay)
 
 
 func _on_shift_started() -> void:
@@ -164,6 +175,8 @@ func _on_shop_requested() -> void:
 
 func _on_next_night_requested() -> void:
 	_kill_advance_tween()
+	if token_fx_overlay != null:
+		token_fx_overlay.call("clear_fx")
 	GameState.advance_to_next_night()
 	SaveManager.save_game()
 	_prepare_night_playlist(GameState.current_night)
@@ -191,6 +204,7 @@ func _prepare_boot_backdrop(night_num: int) -> void:
 	upper_scene.call("hide_visitor_immediate")
 	upper_scene.call("hide_dialogue")
 	upper_scene.call("set_cassette_on_counter", false, false)
+	upper_scene.call("set_rem_status_visible", false)
 
 
 func _get_preview_case_for_night(night_num: int) -> Dictionary:
@@ -317,6 +331,7 @@ func _load_case_dict(case_dict: Dictionary, smooth_aura: bool = false) -> void:
 	upper_scene.call("set_visitor_mood", intro_mood)
 	upper_scene.call("hide_dialogue")
 	upper_scene.call("set_cassette_on_counter", false, false)
+	upper_scene.call("set_rem_status_visible", false)
 	if smooth_aura:
 		upper_scene.call("transition_to_aura", aura_id, AURA_TRANSITION_SEC)
 	else:
@@ -336,6 +351,7 @@ func _on_visitor_entered() -> void:
 	var choices_var: Variant = active_case.get("intro_choices", [])
 	var intro_choices: Array = choices_var if choices_var is Array else []
 
+	upper_scene.call("set_rem_status_visible", true)
 	upper_scene.call("set_dialogue", visitor_key, intro_key, intro_mood, intro_choices, false)
 	if intro_choices.is_empty():
 		upper_scene.call("set_cassette_on_counter", true, true)
@@ -388,9 +404,30 @@ func _on_case_evaluated(result: Dictionary) -> void:
 
 	var res_id := String(result.get("result_id", "UNTOUCHED"))
 	var mg_score := float(result.get("minigame_score", 0.0))
-	var reward: Dictionary = GameState.award_case_reward(res_id, mg_score)
+	var rem_penalty := float(result.get("rem_penalty", 0.0))
+	var prev_cr := GameState.credits
+	var reward: Dictionary = GameState.award_case_reward(res_id, mg_score, rem_penalty)
 	var earned_cr := int(reward.get("cr", 0))
 	var earned_xp := int(reward.get("xp", 0))
+	var trust_delta := int(reward.get("trust_delta", 0))
+
+	if earned_cr > 0 and token_fx_overlay != null:
+		upper_scene.call("hold_displayed_credits", prev_cr)
+		var target_pos: Vector2 = upper_scene.call("get_token_hud_target_pos")
+		token_fx_overlay.call(
+			"play_earn_fx",
+			earned_cr,
+			Vector2(135, 198),
+			target_pos,
+			func(step_amt: int, is_last: bool) -> void:
+				upper_scene.call("add_displayed_credits_step", step_amt, is_last)
+		)
+	else:
+		upper_scene.call("hold_displayed_credits", GameState.credits)
+		upper_scene.call("add_displayed_credits_step", 0, true)
+
+	if res_id == "WRONG_FRAME" or res_id == "OVERHEAT" or res_id == "UNTOUCHED":
+		upper_scene.call("trigger_subconscious_glitch", 0.65, 2)
 
 	GameState.record_case_result({
 		"case_id": String(active_case.get("case_id", "")),
@@ -401,10 +438,12 @@ func _on_case_evaluated(result: Dictionary) -> void:
 		"morning_key": String(result.get("morning_key", "")),
 		"status_color": String(result.get("status_color", "#FF3B4E")),
 		"earned_cr": earned_cr,
-		"earned_xp": earned_xp
+		"earned_xp": earned_xp,
+		"trust_delta": trust_delta
 	})
 	SaveManager.save_game()
 
+	var exit_mode := _resolve_wake_fx(result, res_id)
 	var seq_id := _case_seq_id
 	var read_delay := clampf(float(GameState.tr_fmt(dlg_key).length()) * 0.029 + 1.45, 2.6, 3.8)
 	_kill_advance_tween()
@@ -414,8 +453,35 @@ func _on_case_evaluated(result: Dictionary) -> void:
 		if seq_id != _case_seq_id:
 			return
 		_awaiting_exit_advance = true
-		upper_scene.call("play_visitor_exit", VISITOR_EXIT_SEC)
+		upper_scene.call("set_rem_status_visible", false)
+		upper_scene.call("play_visitor_exit", VISITOR_EXIT_SEC, exit_mode)
 	)
+
+
+func _resolve_wake_fx(result: Dictionary, res_id: String) -> String:
+	var explicit_fx := String(result.get("wake_fx", ""))
+	if not explicit_fx.is_empty():
+		return explicit_fx
+	match res_id:
+		"PATCH", "COPY_PATCH":
+			return "peaceful"
+		"WRONG_FRAME", "OVERHEAT", "UNTOUCHED":
+			return "harsh"
+		_:
+			return "fading"
+
+
+func _on_rem_state_changed(rem_state: String) -> void:
+	upper_scene.call("set_rem_status", rem_state)
+
+
+func _on_visitor_glitch_requested(duration: float, amp_px: int) -> void:
+	upper_scene.call("trigger_subconscious_glitch", duration, amp_px)
+
+
+func _on_shop_item_purchased_fx(cost: int, anchor_pos: Vector2) -> void:
+	if token_fx_overlay != null:
+		token_fx_overlay.call("play_spend_fx", cost, anchor_pos)
 
 
 func _on_visitor_exited() -> void:
@@ -437,6 +503,7 @@ func _open_morning_notes() -> void:
 	upper_scene.call("set_header_info", GameState.current_night, tr("MORNING_CLOCK"))
 	upper_scene.call("transition_to_aura", "amber_fog", AURA_TRANSITION_SEC)
 	upper_scene.call("hide_dialogue")
+	upper_scene.call("set_rem_status_visible", false)
 	_set_deck_interactive(false)
 	morning_notes_overlay.call(
 		"show_summary",
@@ -445,7 +512,8 @@ func _open_morning_notes() -> void:
 		GameState.black_tape_archive.size(),
 		GameState.night_credits_earned,
 		GameState.night_xp_earned,
-		GameState.night_rank_leveled_up
+		GameState.night_rank_leveled_up,
+		GameState.night_trust_delta
 	)
 
 

@@ -226,6 +226,7 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 	if GameState == null:
 		return
 	var diff_lvl: int = GameState.get_night_difficulty_level()
+	var has_ant := GameState.has_upgrade("rem_stabilizer")
 	match minigame_id:
 		"wave_sync":
 			var tol := float(merged.get("lock_tolerance", 0.055))
@@ -233,6 +234,8 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 			if GameState.has_upgrade("precision_scope"):
 				tol *= 1.25
 				merged["hold_seconds"] = 0.55
+			if has_ant:
+				tol *= 1.15
 			merged["lock_tolerance"] = tol
 		"pencil_rewind":
 			var turns := float(merged.get("target_turns", 3.0))
@@ -243,13 +246,20 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 			merged["wind_speed_mult"] = speed_mult
 		"precision_cut":
 			var spd := float(merged.get("cursor_speed", 124.0))
-			merged["cursor_speed"] = spd * (1.0 + float(mini(diff_lvl, 5)) * 0.07)
+			spd *= (1.0 + float(mini(diff_lvl, 5)) * 0.07)
 			var bonus_w := int(merged.get("zone_width_bonus", 0))
 			if GameState.has_upgrade("dual_reel_motor"):
 				bonus_w += 8
+			if has_ant:
+				bonus_w += 5
+				spd *= 0.92
+			merged["cursor_speed"] = spd
 			merged["zone_width_bonus"] = bonus_w
 		"pressure_seal":
 			merged["seal_seconds"] = float(merged.get("seal_seconds", 2.5)) + float(mini(diff_lvl, 4)) * 0.15
+			if has_ant:
+				merged["zone_min"] = maxf(0.36, float(merged.get("zone_min", 0.46)) - 0.04)
+				merged["zone_max"] = minf(0.82, float(merged.get("zone_max", 0.74)) + 0.04)
 		"memory_tones":
 			if diff_lvl >= 2:
 				merged["sequence_length"] = mini(5, int(merged.get("sequence_length", 4)) + 1)
@@ -262,6 +272,9 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 			heat_speed *= (1.0 + float(mini(diff_lvl, 4)) * 0.06)
 			var zone_max := float(merged.get("zone_max", 0.88))
 			zone_max = maxf(0.80, zone_max - float(mini(diff_lvl, 4)) * 0.015)
+			if has_ant:
+				merged["zone_min"] = maxf(0.48, float(merged.get("zone_min", 0.60)) - 0.06)
+				heat_speed *= 0.90
 			merged["heat_speed"] = heat_speed
 			merged["zone_max"] = zone_max
 		"gear_align":
@@ -275,6 +288,8 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 			if GameState.has_upgrade("precision_scope"):
 				win_w *= 1.25
 				merged["scope_upgraded"] = true
+			if has_ant:
+				win_w *= 1.15
 			merged["scroll_speed"] = scroll_spd
 			merged["window_width"] = win_w
 		"static_patch":
@@ -283,6 +298,8 @@ func _apply_progression_modifiers(minigame_id: String, merged: Dictionary) -> vo
 			if GameState.has_upgrade("dual_reel_motor"):
 				rate *= 0.80
 				merged["motor_upgraded"] = true
+			if has_ant:
+				rate *= 0.90
 			merged["growth_rate"] = rate
 
 

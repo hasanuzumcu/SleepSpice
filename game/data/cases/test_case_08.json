@@ -102,7 +102,8 @@
 			"morning_key": "CASE08_MORNING_PATCH",
 			"status_key": "STATUS_DONE_SUCCESS",
 			"status_color": "#39D98A",
-			"mood": "happy"
+			"mood": "happy",
+			"wake_fx": "peaceful"
 		},
 		"CUT": {
 			"result_id": "CUT",
@@ -110,7 +111,8 @@
 			"morning_key": "CASE08_MORNING_CUT",
 			"status_key": "STATUS_DONE_PARTIAL",
 			"status_color": "#E09F3E",
-			"mood": "sad"
+			"mood": "sad",
+			"wake_fx": "fading"
 		},
 		"COPY": {
 			"result_id": "COPY",
@@ -118,7 +120,8 @@
 			"morning_key": "CASE08_MORNING_COPY",
 			"status_key": "STATUS_DONE_SECRET",
 			"status_color": "#D4A5FF",
-			"mood": "sad"
+			"mood": "sad",
+			"wake_fx": "fading"
 		},
 		"COPY_PATCH": {
 			"result_id": "COPY_PATCH",
@@ -126,7 +129,8 @@
 			"morning_key": "CASE08_MORNING_COPY_PATCH",
 			"status_key": "STATUS_DONE_SUCCESS",
 			"status_color": "#D4A5FF",
-			"mood": "happy"
+			"mood": "happy",
+			"wake_fx": "peaceful"
 		},
 		"COPY_CUT": {
 			"result_id": "COPY_CUT",
@@ -134,7 +138,8 @@
 			"morning_key": "CASE08_MORNING_COPY_CUT",
 			"status_key": "STATUS_DONE_PARTIAL",
 			"status_color": "#D4A5FF",
-			"mood": "sad"
+			"mood": "sad",
+			"wake_fx": "fading"
 		},
 		"WRONG_FRAME": {
 			"result_id": "WRONG_FRAME",
@@ -142,7 +147,8 @@
 			"morning_key": "CASE08_MORNING_FAIL",
 			"status_key": "STATUS_DONE_FAIL",
 			"status_color": "#FF3B4E",
-			"mood": "angry"
+			"mood": "angry",
+			"wake_fx": "harsh"
 		},
 		"UNTOUCHED": {
 			"result_id": "UNTOUCHED",
@@ -150,7 +156,8 @@
 			"morning_key": "CASE08_MORNING_FAIL",
 			"status_key": "STATUS_DONE_FAIL",
 			"status_color": "#FF3B4E",
-			"mood": "sad"
+			"mood": "sad",
+			"wake_fx": "harsh"
 		}
 	}
 }

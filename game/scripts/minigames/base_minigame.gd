@@ -3,6 +3,7 @@ extends Control
 
 signal completed(success: bool, score: float)
 signal prompt_changed(text: String, color: Color)
+signal mistake_made()
 
 const CANCELLED_SCORE := -1.0
 
@@ -66,6 +67,11 @@ func complete_minigame(success: bool, score: float = 1.0, delay_sec: float = 0.0
 func emit_prompt_key(locale_key: String, color: Color = Color("#8A95A6"), params: Dictionary = {}) -> void:
 	var txt := tr(locale_key) if params.is_empty() else GameState.tr_fmt(locale_key, params)
 	prompt_changed.emit(txt, color)
+
+
+func report_mistake() -> void:
+	if not is_finished:
+		mistake_made.emit()
 
 
 func is_emulated_touch(event: InputEvent) -> bool:

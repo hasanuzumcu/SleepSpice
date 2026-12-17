@@ -188,6 +188,7 @@ func _trigger_overflow(leak_idx: int) -> void:
 	AudioManager.play_anomaly_buzz()
 	AudioManager.play_result_tone(false)
 	AudioManager.haptic_error()
+	report_mistake()
 	emit_prompt_key("MG_STATIC_FAIL", Color("#FF3B4E"))
 	complete_minigame(false, 0.0, 0.30)
 

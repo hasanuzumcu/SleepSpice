@@ -2,25 +2,30 @@ extends Control
 
 signal shop_requested()
 
+const SleepTokenIconScript := preload("res://scripts/sleep_token_icon.gd")
+
 const CARD_RECT := Rect2i(8, 20, 254, 452)
 const MAX_ROWS := 4
 const ROW_START_Y := 55
-const ROW_STRIDE := 54
-const ROW_HEIGHT := 52
-const ARCHIVE_BOX_RECT := Rect2i(14, 273, 242, 28)
-const ECONOMY_BOX_RECT := Rect2i(14, 305, 242, 115)
-const XP_BAR_RECT := Rect2i(22, 358, 226, 14)
-const LEVEL_BANNER_RECT := Rect2i(22, 378, 226, 35)
+const ROW_STRIDE := 52
+const ROW_HEIGHT := 50
+const ARCHIVE_BOX_RECT := Rect2i(14, 264, 242, 26)
+const ECONOMY_BOX_RECT := Rect2i(14, 293, 242, 128)
+const XP_BAR_RECT := Rect2i(22, 357, 226, 14)
+const LEVEL_BANNER_RECT := Rect2i(22, 375, 226, 39)
 
 var title_label: Label
 var subtitle_label: Label
 var archive_title_label: Label
 var archive_note_label: Label
 
+var token_icon: Control
 var night_cr_label: Label
 var night_xp_label: Label
 var total_cr_label: Label
 var rank_bonus_label: Label
+var trust_tier_label: Label
+var trust_delta_label: Label
 var rank_header_label: Label
 var xp_progress_label: Label
 var level_up_title_label: Label
@@ -36,6 +41,7 @@ var _archive_count: int = 0
 var _xp_ratio: float = 0.0
 var _is_max_rank: bool = false
 var _leveled_up: bool = false
+var _trust_color: Color = Color("#E09F3E")
 
 
 func _ready() -> void:
@@ -65,7 +71,7 @@ func _build_ui() -> void:
 		var ry := ROW_START_Y + i * ROW_STRIDE
 
 		var hdr := Label.new()
-		hdr.position = Vector2(20, ry + 3)
+		hdr.position = Vector2(20, ry + 2)
 		hdr.size = Vector2(100, 12)
 		hdr.clip_text = true
 		hdr.add_theme_color_override("font_color", Color("#E8ECF2"))
@@ -73,7 +79,7 @@ func _build_ui() -> void:
 		_row_headers.append(hdr)
 
 		var badge := Label.new()
-		badge.position = Vector2(114, ry + 3)
+		badge.position = Vector2(114, ry + 2)
 		badge.size = Vector2(136, 12)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		badge.clip_text = true
@@ -81,8 +87,8 @@ func _build_ui() -> void:
 		_row_badges.append(badge)
 
 		var note := Label.new()
-		note.position = Vector2(20, ry + 18)
-		note.size = Vector2(230, 31)
+		note.position = Vector2(20, ry + 17)
+		note.size = Vector2(230, 30)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.clip_text = true
 		note.add_theme_constant_override("line_spacing", 1)
@@ -91,49 +97,67 @@ func _build_ui() -> void:
 		_row_notes.append(note)
 
 	archive_title_label = Label.new()
-	archive_title_label.position = Vector2(18, 275)
+	archive_title_label.position = Vector2(18, 266)
 	archive_title_label.size = Vector2(234, 12)
 	archive_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	archive_title_label.clip_text = true
 	add_child(archive_title_label)
 
 	archive_note_label = Label.new()
-	archive_note_label.position = Vector2(18, 287)
+	archive_note_label.position = Vector2(18, 277)
 	archive_note_label.size = Vector2(234, 12)
 	archive_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	archive_note_label.clip_text = true
 	archive_note_label.add_theme_color_override("font_color", Color("#9BA6B8"))
 	add_child(archive_note_label)
 
+	token_icon = SleepTokenIconScript.new()
+	token_icon.position = Vector2(20, 297)
+	token_icon.call("setup_icon", true)
+	add_child(token_icon)
+
 	night_cr_label = Label.new()
-	night_cr_label.position = Vector2(22, 310)
-	night_cr_label.size = Vector2(150, 12)
+	night_cr_label.position = Vector2(33, 296)
+	night_cr_label.size = Vector2(147, 12)
 	night_cr_label.clip_text = true
-	night_cr_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	night_cr_label.add_theme_color_override("font_color", Color("#78E8FF"))
 	add_child(night_cr_label)
 
 	night_xp_label = Label.new()
-	night_xp_label.position = Vector2(170, 310)
-	night_xp_label.size = Vector2(78, 12)
+	night_xp_label.position = Vector2(182, 296)
+	night_xp_label.size = Vector2(68, 12)
 	night_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	night_xp_label.clip_text = true
 	night_xp_label.add_theme_color_override("font_color", Color("#39D98A"))
 	add_child(night_xp_label)
 
 	total_cr_label = Label.new()
-	total_cr_label.position = Vector2(22, 324)
-	total_cr_label.size = Vector2(138, 12)
+	total_cr_label.position = Vector2(20, 309)
+	total_cr_label.size = Vector2(146, 12)
 	total_cr_label.clip_text = true
 	total_cr_label.add_theme_color_override("font_color", Color("#E8ECF2"))
 	add_child(total_cr_label)
 
 	rank_bonus_label = Label.new()
-	rank_bonus_label.position = Vector2(156, 324)
-	rank_bonus_label.size = Vector2(92, 12)
+	rank_bonus_label.position = Vector2(166, 309)
+	rank_bonus_label.size = Vector2(84, 12)
 	rank_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	rank_bonus_label.clip_text = true
 	rank_bonus_label.add_theme_color_override("font_color", Color("#E09F3E"))
 	add_child(rank_bonus_label)
+
+	trust_tier_label = Label.new()
+	trust_tier_label.position = Vector2(32, 326)
+	trust_tier_label.size = Vector2(152, 12)
+	trust_tier_label.clip_text = true
+	add_child(trust_tier_label)
+
+	trust_delta_label = Label.new()
+	trust_delta_label.position = Vector2(186, 326)
+	trust_delta_label.size = Vector2(64, 12)
+	trust_delta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	trust_delta_label.clip_text = true
+	add_child(trust_delta_label)
 
 	rank_header_label = Label.new()
 	rank_header_label.position = Vector2(22, 343)
@@ -144,7 +168,7 @@ func _build_ui() -> void:
 	add_child(rank_header_label)
 
 	xp_progress_label = Label.new()
-	xp_progress_label.position = Vector2(22, 359)
+	xp_progress_label.position = Vector2(22, 358)
 	xp_progress_label.size = Vector2(226, 12)
 	xp_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	xp_progress_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -153,7 +177,7 @@ func _build_ui() -> void:
 	add_child(xp_progress_label)
 
 	level_up_title_label = Label.new()
-	level_up_title_label.position = Vector2(26, 381)
+	level_up_title_label.position = Vector2(26, 378)
 	level_up_title_label.size = Vector2(218, 12)
 	level_up_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_up_title_label.clip_text = true
@@ -161,7 +185,7 @@ func _build_ui() -> void:
 	add_child(level_up_title_label)
 
 	level_up_desc_label = Label.new()
-	level_up_desc_label.position = Vector2(26, 395)
+	level_up_desc_label.position = Vector2(26, 392)
 	level_up_desc_label.size = Vector2(218, 14)
 	level_up_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	level_up_desc_label.clip_text = true
@@ -169,8 +193,8 @@ func _build_ui() -> void:
 	add_child(level_up_desc_label)
 
 	rank_hint_label = Label.new()
-	rank_hint_label.position = Vector2(26, 380)
-	rank_hint_label.size = Vector2(218, 31)
+	rank_hint_label.position = Vector2(26, 378)
+	rank_hint_label.size = Vector2(218, 32)
 	rank_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rank_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	rank_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -200,7 +224,8 @@ func show_summary(
 	archive_total: int,
 	night_cr: int = 0,
 	night_xp: int = 0,
-	leveled_up: bool = false
+	leveled_up: bool = false,
+	night_trust_delta: int = 0
 ) -> void:
 	_archive_count = archive_total
 	_leveled_up = leveled_up
@@ -253,6 +278,22 @@ func show_summary(
 	night_xp_label.text = GameState.tr_fmt("MORNING_NIGHT_XP", {"xp": str(night_xp)})
 	total_cr_label.text = GameState.tr_fmt("MORNING_TOTAL_CR", {"cr": str(GameState.credits)})
 	rank_bonus_label.text = GameState.tr_fmt("MORNING_RANK_BONUS", {"pct": str(bonus_pct)})
+
+	var tier := GameState.get_trust_tier_info()
+	var tier_title := tr(String(tier.get("title_key", "TRUST_TIER_FAMILIAR")))
+	_trust_color = Color(String(tier.get("color", "#E09F3E")))
+	trust_tier_label.text = GameState.tr_fmt("MORNING_TRUST_STATE", {
+		"trust": str(GameState.trust),
+		"tier": tier_title
+	})
+	trust_tier_label.add_theme_color_override("font_color", _trust_color)
+
+	if night_trust_delta >= 0:
+		trust_delta_label.text = GameState.tr_fmt("MORNING_TRUST_DELTA_POS", {"delta": str(night_trust_delta)})
+		trust_delta_label.add_theme_color_override("font_color", Color("#39D98A") if night_trust_delta > 0 else Color("#8A95A6"))
+	else:
+		trust_delta_label.text = GameState.tr_fmt("MORNING_TRUST_DELTA_NEG", {"delta": str(night_trust_delta)})
+		trust_delta_label.add_theme_color_override("font_color", Color("#FF3B4E"))
 	rank_header_label.text = GameState.tr_fmt("MORNING_RANK_HEADER", {
 		"level": str(level),
 		"title": rank_title
@@ -335,7 +376,7 @@ func _draw() -> void:
 		draw_rect(Rect2(14, ry, 242, ROW_HEIGHT), Color("#2A313D"))
 		draw_rect(Rect2(15, ry + 1, 240, ROW_HEIGHT - 2), Color("#151A24"))
 		draw_rect(Rect2(15, ry + 1, 3, ROW_HEIGHT - 2), bcol)
-		draw_rect(Rect2(20, ry + 16, 230, 1), Color("#252D3B"))
+		draw_rect(Rect2(20, ry + 15, 230, 1), Color("#252D3B"))
 
 	# Black cassette archive summary box
 	var ab_border := Color("#D4A5FF") if _archive_count > 0 else Color("#475263")
@@ -356,7 +397,25 @@ func _draw() -> void:
 		ECONOMY_BOX_RECT.size.x - 2,
 		ECONOMY_BOX_RECT.size.y - 2
 	), Color("#131822"))
-	draw_rect(Rect2(22, 339, 226, 1), Color("#252D3B"))
+	draw_rect(Rect2(22, 323, 226, 1), Color("#252D3B"))
+	draw_rect(Rect2(22, 340, 226, 1), Color("#252D3B"))
+
+	# Crisp 9x9 pixel Trust eye-crescent icon at (20, 327)
+	var tx := 20
+	var ty := 327
+	draw_rect(Rect2(tx + 2, ty, 5, 8), Color("#0B1020"))
+	draw_rect(Rect2(tx + 1, ty + 1, 7, 6), Color("#0B1020"))
+	draw_rect(Rect2(tx, ty + 3, 9, 2), Color("#0B1020"))
+	draw_rect(Rect2(tx + 2, ty + 1, 5, 1), _trust_color)
+	draw_rect(Rect2(tx + 1, ty + 2, 2, 1), _trust_color)
+	draw_rect(Rect2(tx + 6, ty + 2, 2, 1), _trust_color)
+	draw_rect(Rect2(tx + 1, ty + 3, 1, 2), _trust_color)
+	draw_rect(Rect2(tx + 7, ty + 3, 1, 2), _trust_color)
+	draw_rect(Rect2(tx + 1, ty + 5, 2, 1), _trust_color)
+	draw_rect(Rect2(tx + 6, ty + 5, 2, 1), _trust_color)
+	draw_rect(Rect2(tx + 2, ty + 6, 5, 1), _trust_color)
+	draw_rect(Rect2(tx + 3, ty + 3, 3, 2), Color("#E8ECF2"))
+	draw_rect(Rect2(tx + 4, ty + 3, 1, 2), Color("#0B1020"))
 
 	# XP Progress bar
 	var bar_border := Color("#F4C95D") if _is_max_rank else Color("#475263")

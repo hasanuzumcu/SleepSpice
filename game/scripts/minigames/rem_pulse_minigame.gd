@@ -200,6 +200,7 @@ func _attempt_pulse_lock() -> void:
 		_shake_timer = 0.16
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
+		report_mistake()
 
 		if _misses >= _max_misses:
 			if catch_button != null:

@@ -1,6 +1,8 @@
 extends Control
 
 signal case_evaluated(result: Dictionary)
+signal rem_state_changed(rem_state: String)
+signal visitor_glitch_requested(duration: float, amp_px: int)
 
 enum State {
 	LOADING_CASE,
@@ -72,6 +74,11 @@ var _state_tween: Tween = null
 var _shake_tween: Tween = null
 var _osc_base_pos: Vector2 = Vector2(150, 4)
 var _deck_base_pos: Vector2 = Vector2(0, 240)
+var _rem_shock: float = 0.0
+var _rem_penalty_points: float = 0.0
+var _current_rem_state: String = "deep"
+var _ambient_glitch_accum: float = 0.0
+var _heat_glitch_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -112,6 +119,7 @@ func _setup_minigame_overlay() -> void:
 	minigame_overlay.z_index = 10
 	minigame_overlay.visible = false
 	minigame_overlay.connect("completed", _on_minigame_completed)
+	minigame_overlay.connect("minigame_mistake", _on_minigame_mistake)
 	add_child(minigame_overlay)
 
 
@@ -184,6 +192,11 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 	_kill_shake_tween()
 	_hide_patch_selector()
 	_case_mg_scores.clear()
+	_rem_shock = 0.0
+	_ambient_glitch_accum = 0.0
+	_heat_glitch_accum = 0.0
+	if not clear_case_archive:
+		_rem_penalty_points = 0.0
 	current_state = State.LOADING_CASE
 	case_data = data.duplicate(true)
 
@@ -236,42 +249,69 @@ func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat
 	_update_freq_button_caption()
 	_transition_to(State.SCRUBBING)
 	_refresh_all_views()
+	_update_rem_state(true)
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	if not _overheat_active or deck_paused:
+	if deck_paused:
 		return
+
+	if _rem_shock > 0.0:
+		_rem_shock = maxf(0.0, _rem_shock - delta * 0.22)
+
+	if current_state == State.SCRUBBING and not runtime_frames.is_empty() and _is_frame_unresolved_glitch(runtime_frames[selected_frame_idx]):
+		_ambient_glitch_accum += delta
+		if _ambient_glitch_accum >= 1.7:
+			_ambient_glitch_accum = fmod(_ambient_glitch_accum, 1.7)
+			visitor_glitch_requested.emit(0.20, 1)
+	else:
+		_ambient_glitch_accum = 0.0
+
 	if (
-		current_state != State.SCRUBBING
-		and current_state != State.APPLYING_ACTION
-		and current_state != State.MINIGAME
-	):
-		return
-
-	var prev_rem := ceili(_overheat_limit - _heat_elapsed)
-	_heat_elapsed = minf(_overheat_limit, _heat_elapsed + delta)
-	var new_rem := ceili(_overheat_limit - _heat_elapsed)
-	_heat_blink_accum += delta
-
-	if new_rem < prev_rem and new_rem >= 1 and new_rem <= OVERHEAT_WARN_SEC:
-		var urgency_pitch := 1.0 + float(OVERHEAT_WARN_SEC - new_rem) * 0.018
-		AudioManager.play_overheat_beep(urgency_pitch)
-
-	if minigame_overlay != null and minigame_overlay.visible:
-		minigame_overlay.call(
-			"set_overheat_state",
-			_overheat_active,
-			_heat_elapsed,
-			_overheat_limit,
-			_is_burned,
-			_heat_blink_accum
+		_overheat_active
+		and (
+			current_state == State.SCRUBBING
+			or current_state == State.APPLYING_ACTION
+			or current_state == State.MINIGAME
 		)
+	):
+		var prev_rem := ceili(_overheat_limit - _heat_elapsed)
+		_heat_elapsed = minf(_overheat_limit, _heat_elapsed + delta)
+		var new_rem := ceili(_overheat_limit - _heat_elapsed)
+		_heat_blink_accum += delta
 
-	queue_redraw()
+		if new_rem < prev_rem and new_rem >= 1 and new_rem <= OVERHEAT_WARN_SEC:
+			var urgency_pitch := 1.0 + float(OVERHEAT_WARN_SEC - new_rem) * 0.018
+			AudioManager.play_overheat_beep(urgency_pitch)
+			visitor_glitch_requested.emit(0.28, 2)
 
-	if _heat_elapsed >= _overheat_limit:
-		_trigger_overheat_burn()
+		var heat_ratio := _heat_elapsed / maxf(0.001, _overheat_limit)
+		if heat_ratio >= 0.55:
+			_heat_glitch_accum += delta
+			if _heat_glitch_accum >= 1.5:
+				_heat_glitch_accum = fmod(_heat_glitch_accum, 1.5)
+				visitor_glitch_requested.emit(0.22, 1)
+		else:
+			_heat_glitch_accum = 0.0
+
+		if minigame_overlay != null and minigame_overlay.visible:
+			minigame_overlay.call(
+				"set_overheat_state",
+				_overheat_active,
+				_heat_elapsed,
+				_overheat_limit,
+				_is_burned,
+				_heat_blink_accum
+			)
+
+		queue_redraw()
+
+		if _heat_elapsed >= _overheat_limit:
+			_trigger_overheat_burn()
+			return
+
+	_update_rem_state()
 
 
 func _trigger_overheat_burn() -> void:
@@ -291,6 +331,7 @@ func _trigger_overheat_burn() -> void:
 	oscilloscope.call("trigger_flash", "DENY")
 	tape_strip.call("set_burned", true)
 	_set_status_text("STATUS_TAPE_BURNED", Color("#FF3B4E"))
+	_update_rem_state(true)
 	queue_redraw()
 
 	var outcomes: Dictionary = case_data.get("outcomes", {})
@@ -298,6 +339,7 @@ func _trigger_overheat_burn() -> void:
 	outcome["result_id"] = "OVERHEAT"
 	outcome["applied_patch_id"] = ""
 	outcome["minigame_score"] = 0.0
+	outcome["rem_penalty"] = _rem_penalty_points
 	case_evaluated.emit(outcome)
 
 
@@ -445,6 +487,7 @@ func _on_freq_pressed() -> void:
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_anomaly()
 		_trigger_panel_shake(1, 0.048, false)
+		visitor_glitch_requested.emit(0.32, 1)
 	else:
 		AudioManager.haptic_light()
 
@@ -453,6 +496,7 @@ func _on_freq_pressed() -> void:
 		_set_status_raw(GameState.tr_fmt("STATUS_FREQ_TUNED", {"step": full_step}), Color("#39D98A"))
 	else:
 		_set_status_raw(GameState.tr_fmt("STATUS_DETUNED", {"step": full_step}), Color("#E09F3E"))
+	_update_rem_state()
 
 
 func _on_rewind_pressed() -> void:
@@ -480,10 +524,12 @@ func _on_strip_frame_selected(index: int) -> void:
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_anomaly()
 		_trigger_panel_shake(1, 0.048, false)
+		visitor_glitch_requested.emit(0.32, 1)
 	else:
 		AudioManager.haptic_light()
 
 	_refresh_all_views()
+	_update_rem_state()
 
 
 func _on_strip_scrubbed(step_dir: int) -> void:
@@ -510,6 +556,7 @@ func _on_patch_button_pressed() -> void:
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
+		_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 		return
 	AudioManager.haptic_light()
 	patch_selector.call("refresh_stock")
@@ -525,6 +572,7 @@ func _on_patch_symbol_selected(patch_id: String) -> void:
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
+		_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 		return
 	if not _try_launch_minigame("PATCH", {"patch_id": patch_id}):
 		_apply_patch_to_frame(patch_id)
@@ -552,6 +600,7 @@ func _apply_patch_to_frame(patch_id: String) -> void:
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
+		_register_rem_disturbance(1.0, 2.5, 0.65, 2)
 	else:
 		AudioManager.haptic_light()
 
@@ -585,6 +634,7 @@ func _on_action_requested(action_id: String) -> void:
 			_trigger_panel_shake(2, 0.056, true)
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_CLEAN_HEAD_FIRST", Color("#F4C95D"))
+			_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 			return
 		var is_anom := bool(frame.get("is_anomaly", false))
 		var false_anom := bool(frame.get("false_anomaly", false))
@@ -594,6 +644,7 @@ func _on_action_requested(action_id: String) -> void:
 			_trigger_panel_shake(2, 0.056, true)
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_TUNE_FIRST", Color("#E09F3E"))
+			_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 			return
 		if not is_anom:
 			AudioManager.play_anomaly_buzz()
@@ -601,6 +652,7 @@ func _on_action_requested(action_id: String) -> void:
 			_trigger_panel_shake(2, 0.056, true)
 			oscilloscope.call("trigger_flash", "DENY")
 			_set_status_text("STATUS_NO_ANOMALY_COPY", Color("#FF3B4E"))
+			_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 			return
 		if bool(frame.get("archived", false)) or GameState.has_archived_signal(cid, String(frame.get("id", "")), GameState.current_night):
 			AudioManager.haptic_light()
@@ -649,6 +701,7 @@ func _apply_cut_to_frame() -> void:
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
+		_register_rem_disturbance(1.0, 2.5, 0.65, 2)
 	else:
 		AudioManager.haptic_light()
 
@@ -760,6 +813,8 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
+		var has_ant := GameState.has_upgrade("rem_stabilizer")
+		_register_rem_disturbance(0.40 if has_ant else 0.75, 0.75 if has_ant else 1.5, 0.55, 2)
 		if action_id == "CUT":
 			_set_status_text("STATUS_MG_CUT_FAILED", Color("#FF3B4E"))
 		elif action_id == "PATCH":
@@ -771,6 +826,54 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 				_set_status_text("STATUS_MG_CLEAN_FAILED", Color("#FF3B4E"))
 			else:
 				_set_status_text("STATUS_MG_WAVE_FAILED", Color("#FF3B4E"))
+
+
+func _on_minigame_mistake() -> void:
+	if _is_burned or deck_paused:
+		return
+	var has_ant := GameState.has_upgrade("rem_stabilizer")
+	_register_rem_disturbance(
+		0.24 if has_ant else 0.48,
+		0.45 if has_ant else 1.0,
+		0.24 if has_ant else 0.42,
+		1 if has_ant else 2
+	)
+
+
+func _register_rem_disturbance(shock_add: float, penalty_add: float, glitch_dur: float, glitch_amp: int) -> void:
+	_rem_shock = minf(1.0, _rem_shock + shock_add)
+	_rem_penalty_points += penalty_add
+	visitor_glitch_requested.emit(glitch_dur, glitch_amp)
+	_update_rem_state()
+
+
+func _update_rem_state(force_emit: bool = false) -> void:
+	var next_state := _compute_rem_state()
+	if force_emit or next_state != _current_rem_state:
+		_current_rem_state = next_state
+		rem_state_changed.emit(_current_rem_state)
+
+
+func _compute_rem_state() -> String:
+	if _is_burned:
+		return "critical"
+	if _overheat_active and _overheat_limit > 0.0:
+		var rem_sec := ceili(_overheat_limit - _heat_elapsed)
+		if rem_sec <= OVERHEAT_WARN_SEC:
+			return "critical"
+	if _rem_shock >= 0.78:
+		return "critical"
+	for f in runtime_frames:
+		if not bool(f.get("is_anomaly", false)) and String(f.get("intervention", "NONE")) != "NONE":
+			return "critical"
+
+	if _rem_shock >= 0.20:
+		return "restless"
+	if _overheat_active and _overheat_limit > 0.0 and (_heat_elapsed / _overheat_limit) >= 0.50:
+		return "restless"
+	if not runtime_frames.is_empty() and _is_frame_unresolved_glitch(runtime_frames[selected_frame_idx]):
+		return "restless"
+	return "deep"
 
 
 func _return_to_scrubbing_after_delay() -> void:
@@ -878,6 +981,7 @@ func _evaluate_case_outcome() -> Dictionary:
 		wf["result_id"] = "WRONG_FRAME"
 		wf["applied_patch_id"] = ""
 		wf["minigame_score"] = avg_score
+		wf["rem_penalty"] = _rem_penalty_points
 		return wf
 
 	if anomaly_idx == -1:
@@ -885,6 +989,7 @@ func _evaluate_case_outcome() -> Dictionary:
 		ut["result_id"] = "UNTOUCHED"
 		ut["applied_patch_id"] = ""
 		ut["minigame_score"] = avg_score
+		ut["rem_penalty"] = _rem_penalty_points
 		return ut
 
 	var target_frame := runtime_frames[anomaly_idx]
@@ -908,6 +1013,7 @@ func _evaluate_case_outcome() -> Dictionary:
 	res["result_id"] = chosen_key
 	res["applied_patch_id"] = patch_id
 	res["minigame_score"] = avg_score
+	res["rem_penalty"] = _rem_penalty_points
 	return res
 
 

@@ -4,7 +4,7 @@ signal shift_started()
 signal continue_shift_requested()
 signal debug_skip_night2_requested()
 
-const CARD_RECT_RESUME := Rect2i(19, 96, 232, 214)
+const CARD_RECT_RESUME := Rect2i(14, 96, 242, 214)
 const CARD_RECT_NEW := Rect2i(23, 106, 224, 166)
 
 var resume_container: Control
@@ -213,6 +213,7 @@ func _populate_resume_preview() -> void:
 	var s_cr := int(preview.get("credits", 0))
 	var s_xp := int(preview.get("xp", 0))
 	var s_rank := int(preview.get("rank_level", 1))
+	var s_trust := int(preview.get("trust", GameState.INITIAL_TRUST))
 	var s_arch := int(preview.get("archive_count", 0))
 	var s_upg := int(preview.get("upgrade_count", 0))
 
@@ -232,8 +233,10 @@ func _populate_resume_preview() -> void:
 		"xp": str(s_xp)
 	})
 	save_line3_label.text = GameState.tr_fmt("SHIFT_LOG_SAVE_LINE3", {
+		"trust": str(s_trust),
 		"archive": str(s_arch),
-		"upgrades": str(s_upg)
+		"upgrades": str(s_upg),
+		"total": str(GameState.SHOP_UPGRADES.size())
 	})
 	continue_button.text = GameState.tr_fmt("SHIFT_LOG_CONTINUE_BTN", {
 		"night": str(s_night)

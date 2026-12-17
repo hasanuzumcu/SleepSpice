@@ -14,15 +14,19 @@ const WINDOW_RECT := Rect2i(56, 15, 158, 114)
 const COUNTER_TOP_Y := 184
 const ACTOR_HEAD_Y := 84
 const ACTOR_CENTER_X := 135
-const ACTOR_DOOR_X := 320
+const ACTOR_DOOR_X := 145
+const ROW_BUFFER_H := 224
 
 const RAIN_DROP_COUNT := 40
-const WALK_BOB_CYCLE: Array[int] = [0, -2, -3, -1]
-const WALK_STEPS := 6
 const SCARED_JITTER_CYCLE: Array[int] = [-1, 0, 1, 0]
 const SCARED_JITTER_STEP_SEC := 0.055
 const BREATH_CYCLE_SEC := 1.8
 const CASSETTE_DROP_SEC := 0.12
+const SCANLINE_THRESHOLDS: Array[float] = [0.05, 0.48, 0.18, 0.68, 0.12, 0.58, 0.30, 0.80]
+const COL_WAKE_BLUE := Color("#78E8FF")
+const COL_WAKE_PINK := Color("#FF7AD9")
+const COL_HARSH_RED := Color("#FF3B4E")
+const COL_HARSH_WHITE := Color("#E8ECF2")
 
 var rain_color: Color = Color("#3E5C76")
 var glow_color: Color = Color("#E09F3E")
@@ -33,7 +37,7 @@ var visitor_style: String = "leyla"
 
 var _raw_mood: String = "neutral"
 var _state: ActorState = ActorState.HIDDEN
-var _actor_x: int = ACTOR_DOOR_X
+var _actor_x: int = ACTOR_CENTER_X
 var _walk_start_x: int = ACTOR_DOOR_X
 var _walk_target_x: int = ACTOR_CENTER_X
 var _walk_elapsed: float = 0.0
@@ -56,11 +60,44 @@ var _cassette_on_counter: bool = false
 var _cassette_drop_timer: float = 0.0
 var _cassette_drop_offset: int = 0
 
+var _exit_mode: String = "peaceful"
+var _phase_progress: float = 1.0
+var _glitch_timer: float = 0.0
+var _glitch_amp: int = 1
+var _glitch_tick_accum: float = 0.0
+var _glitch_seed: int = 0
+var _wake_motes: Array[Dictionary] = []
+var _fx_rows_active: bool = false
+var _row_visible: Array[bool] = []
+var _row_shift_x: Array[int] = []
+var _row_has_override: Array[bool] = []
+var _row_override_col: Array[Color] = []
+var _rng := RandomNumberGenerator.new()
+
 
 func _ready() -> void:
+	_rng.randomize()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_init_row_fx_buffers()
 	_init_rain()
+
+
+func _init_row_fx_buffers() -> void:
+	_row_visible.resize(ROW_BUFFER_H)
+	_row_shift_x.resize(ROW_BUFFER_H)
+	_row_has_override.resize(ROW_BUFFER_H)
+	_row_override_col.resize(ROW_BUFFER_H)
+	_clear_row_fx_buffers()
+
+
+func _clear_row_fx_buffers() -> void:
+	_fx_rows_active = false
+	for y in range(ROW_BUFFER_H):
+		_row_visible[y] = true
+		_row_shift_x[y] = 0
+		_row_has_override[y] = false
+		_row_override_col[y] = Color.BLACK
 
 
 func _init_rain() -> void:
@@ -158,9 +195,12 @@ func play_enter_animation(duration: float = 0.82) -> void:
 	_cassette_drop_timer = 0.0
 	_cassette_drop_offset = 0
 	_flinch_timer = 0.0
+	_glitch_timer = 0.0
+	_glitch_seed = 1
 	_breath_accum = 0.0
 	_breath_offset = 0
 	_scared_jitter_x = 0
+	_wake_motes.clear()
 
 	_state = ActorState.ENTERING
 	_actor_x = ACTOR_DOOR_X
@@ -169,30 +209,58 @@ func play_enter_animation(duration: float = 0.82) -> void:
 	_walk_duration = maxf(0.05, duration)
 	_walk_elapsed = 0.0
 	_walk_bob_y = 0
+	_phase_progress = 0.0
 	queue_redraw()
 
 
-func play_exit_animation(duration: float = 0.80) -> void:
+func play_exit_animation(duration: float = 0.80, exit_mode: String = "auto") -> void:
 	_cassette_on_counter = false
 	_cassette_drop_timer = 0.0
 	_cassette_drop_offset = 0
 	_flinch_timer = 0.0
+	_glitch_timer = 0.0
 	_breath_accum = 0.0
 	_breath_offset = 0
 	_scared_jitter_x = 0
+	_wake_motes.clear()
+
+	if exit_mode == "auto" or exit_mode.is_empty():
+		if visitor_mood == "happy":
+			_exit_mode = "peaceful"
+		elif visitor_mood == "angry" or visitor_mood == "scared":
+			_exit_mode = "harsh"
+		else:
+			_exit_mode = "fading"
+	else:
+		_exit_mode = exit_mode
 
 	_state = ActorState.EXITING
-	_walk_start_x = _actor_x
-	_walk_target_x = ACTOR_DOOR_X
+	_actor_x = ACTOR_CENTER_X
+	_walk_start_x = ACTOR_CENTER_X
+	_walk_target_x = ACTOR_CENTER_X
 	_walk_duration = maxf(0.05, duration)
 	_walk_elapsed = 0.0
 	_walk_bob_y = 0
+	_phase_progress = 1.0
+	_glitch_seed = 7
+
+	if _exit_mode == "peaceful":
+		for i in range(16):
+			_wake_motes.append({
+				"x": float(ACTOR_CENTER_X + _rng.randi_range(-34, 34)),
+				"y": float(_rng.randi_range(94, 178)),
+				"vy": -_rng.randf_range(18.0, 42.0),
+				"vx": _rng.randf_range(-6.0, 6.0),
+				"size": 2 if (i % 3 == 0) else 1,
+				"col": COL_WAKE_BLUE if (i % 2 == 0) else COL_WAKE_PINK,
+				"delay": float(i % 5) * 0.06
+			})
 	queue_redraw()
 
 
 func hide_actor_immediate() -> void:
 	_state = ActorState.HIDDEN
-	_actor_x = ACTOR_DOOR_X
+	_actor_x = ACTOR_CENTER_X
 	_walk_bob_y = 0
 	_breath_accum = 0.0
 	_breath_offset = 0
@@ -200,6 +268,9 @@ func hide_actor_immediate() -> void:
 	_scared_step = 0
 	_scared_jitter_x = 0
 	_flinch_timer = 0.0
+	_glitch_timer = 0.0
+	_phase_progress = 0.0
+	_wake_motes.clear()
 	_cassette_on_counter = false
 	_cassette_drop_timer = 0.0
 	_cassette_drop_offset = 0
@@ -214,6 +285,9 @@ func snap_to_center_idle() -> void:
 	_breath_offset = 0
 	_scared_jitter_x = 0
 	_flinch_timer = 0.0
+	_glitch_timer = 0.0
+	_phase_progress = 1.0
+	_wake_motes.clear()
 	queue_redraw()
 
 
@@ -224,6 +298,16 @@ func trigger_anomaly_flinch(duration: float = 0.60) -> void:
 	_scared_accum = 0.0
 	_scared_step = 0
 	_scared_jitter_x = SCARED_JITTER_CYCLE[0] if _flinch_timer > 0.0 else 0
+	trigger_subconscious_glitch(minf(0.45, duration), 1)
+
+
+func trigger_subconscious_glitch(duration: float = 0.42, amp_px: int = 2) -> void:
+	if _state != ActorState.IDLE:
+		return
+	_glitch_timer = maxf(_glitch_timer, maxf(0.05, duration))
+	_glitch_amp = clampi(amp_px, 1, 2)
+	_glitch_tick_accum = 0.0
+	_glitch_seed += 1
 	queue_redraw()
 
 
@@ -252,20 +336,49 @@ func _process(delta: float) -> void:
 	if _state == ActorState.ENTERING or _state == ActorState.EXITING:
 		_walk_elapsed += delta
 		var t := clampf(_walk_elapsed / _walk_duration, 0.0, 1.0)
-		_actor_x = roundi(lerpf(float(_walk_start_x), float(_walk_target_x), t))
-		if t < 1.0:
-			var bob_idx := floori(t * float(WALK_STEPS) * float(WALK_BOB_CYCLE.size())) % WALK_BOB_CYCLE.size()
-			_walk_bob_y = WALK_BOB_CYCLE[bob_idx]
+		_glitch_tick_accum += delta
+		if _glitch_tick_accum >= 0.045:
+			_glitch_tick_accum = fmod(_glitch_tick_accum, 0.045)
+			_glitch_seed += 1
+
+		if _state == ActorState.ENTERING:
+			var ease_t := 1.0 - pow(1.0 - t, 2.0)
+			_actor_x = roundi(lerpf(float(_walk_start_x), float(_walk_target_x), ease_t))
+			_phase_progress = t
+			_walk_bob_y = 0
 		else:
+			_phase_progress = 1.0 - t
+			if _exit_mode == "peaceful":
+				_walk_bob_y = -roundi(t * 3.0)
+				_actor_x = ACTOR_CENTER_X
+			elif _exit_mode == "harsh":
+				_walk_bob_y = 0
+				_actor_x = ACTOR_CENTER_X + ((1 if (_glitch_seed % 2 == 0) else -1) if t < 0.8 else 0)
+			else:
+				_walk_bob_y = -roundi(t * 1.0)
+				_actor_x = ACTOR_CENTER_X
+
+			for mote in _wake_motes:
+				var d := float(mote["delay"])
+				if d > 0.0:
+					mote["delay"] = d - delta
+				else:
+					mote["x"] = float(mote["x"]) + float(mote["vx"]) * delta
+					mote["y"] = float(mote["y"]) + float(mote["vy"]) * delta
+
+		if t >= 1.0:
 			_actor_x = _walk_target_x
 			_walk_bob_y = 0
 			if _state == ActorState.ENTERING:
 				_state = ActorState.IDLE
+				_phase_progress = 1.0
 				_breath_accum = 0.0
 				_breath_offset = 0
 				walk_in_finished.emit()
 			else:
 				_state = ActorState.HIDDEN
+				_phase_progress = 0.0
+				_wake_motes.clear()
 				walk_out_finished.emit()
 		dirty = true
 
@@ -281,6 +394,16 @@ func _process(delta: float) -> void:
 		if _flinch_timer > 0.0:
 			_flinch_timer = maxf(0.0, _flinch_timer - delta)
 			if _flinch_timer == 0.0:
+				dirty = true
+
+		if _glitch_timer > 0.0:
+			_glitch_timer = maxf(0.0, _glitch_timer - delta)
+			_glitch_tick_accum += delta
+			if _glitch_tick_accum >= 0.045:
+				_glitch_tick_accum = fmod(_glitch_tick_accum, 0.045)
+				_glitch_seed += 1
+				dirty = true
+			if _glitch_timer == 0.0:
 				dirty = true
 
 		_breath_accum += delta
@@ -311,10 +434,80 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+func _prepare_row_fx_buffers() -> void:
+	_clear_row_fx_buffers()
+	if _state == ActorState.ENTERING:
+		_fx_rows_active = true
+		var p := clampf(_phase_progress, 0.0, 1.0)
+		var jitter_mag := roundi((1.0 - p) * 4.0)
+		for y in range(ROW_BUFFER_H):
+			var band := int(y / 2)
+			var thresh := SCANLINE_THRESHOLDS[band % SCANLINE_THRESHOLDS.size()]
+			var vis := (p >= thresh)
+			_row_visible[y] = vis
+			if vis and p < 0.85 and ((band + _glitch_seed) % 5 == 0):
+				var sign_x := 1 if ((band * 3 + _glitch_seed) % 2 == 0) else -1
+				_row_shift_x[y] = sign_x * maxi(1, jitter_mag)
+				if p < 0.45 and ((band + _glitch_seed) % 10 == 0):
+					_row_has_override[y] = true
+					_row_override_col[y] = COL_WAKE_BLUE
+	elif _state == ActorState.EXITING:
+		_fx_rows_active = true
+		var rem := clampf(_phase_progress, 0.0, 1.0)
+		var prog := 1.0 - rem
+		if _exit_mode == "peaceful":
+			var dissolve_y := lerpf(float(COUNTER_TOP_Y + 6), float(ACTOR_HEAD_Y - 10), prog)
+			for y in range(ROW_BUFFER_H):
+				var band := int(y / 2)
+				var thresh := SCANLINE_THRESHOLDS[band % SCANLINE_THRESHOLDS.size()]
+				var dist := (float(y) - dissolve_y) / 30.0
+				var local_rem := clampf(rem - maxf(0.0, dist) * 0.45, 0.0, 1.0)
+				var vis := (local_rem > thresh)
+				_row_visible[y] = vis
+				if vis and local_rem < thresh + 0.16:
+					_row_has_override[y] = true
+					_row_override_col[y] = COL_WAKE_BLUE if (band % 2 == 0) else COL_WAKE_PINK
+					_row_shift_x[y] = 1 if ((band + _glitch_seed) % 2 == 0) else -1
+		elif _exit_mode == "harsh":
+			for y in range(ROW_BUFFER_H):
+				var slice := int(y / 4)
+				var h_val := posmod(slice * 17 + _glitch_seed * 13, 19)
+				var vis := (rem > 0.18) and (float(h_val) / 19.0 < rem * 1.15)
+				_row_visible[y] = vis
+				if vis:
+					var tear := ((slice + _glitch_seed) % 7) - 3
+					_row_shift_x[y] = tear * (2 if prog > 0.45 else 1)
+					if (slice + _glitch_seed) % 6 == 0:
+						_row_has_override[y] = true
+						_row_override_col[y] = COL_HARSH_RED if (_glitch_seed % 2 == 0) else COL_HARSH_WHITE
+		else:
+			for y in range(ROW_BUFFER_H):
+				var band := int(y / 2)
+				var thresh := SCANLINE_THRESHOLDS[band % SCANLINE_THRESHOLDS.size()]
+				var vis := (rem > thresh)
+				_row_visible[y] = vis
+				if vis and prog > 0.2 and ((band + _glitch_seed) % 4 == 0):
+					_row_shift_x[y] = 1 if ((band + _glitch_seed) % 2 == 0) else -1
+					if rem < thresh + 0.14:
+						_row_has_override[y] = true
+						_row_override_col[y] = rain_color
+	elif _state == ActorState.IDLE and _glitch_timer > 0.0:
+		_fx_rows_active = true
+		for y in range(ROW_BUFFER_H):
+			var band := int(y / 3)
+			var h_val := posmod(band * 11 + _glitch_seed * 7, 17)
+			if h_val < 3:
+				_row_shift_x[y] = _glitch_amp if (h_val % 2 == 0) else -_glitch_amp
+			elif h_val == 16:
+				_row_visible[y] = false
+
+
 func _draw() -> void:
 	_draw_window_rain()
 	if _state == ActorState.HIDDEN:
 		return
+
+	_prepare_row_fx_buffers()
 
 	var expr := _get_effective_expression()
 	var jitter_x := _scared_jitter_x if (_state == ActorState.IDLE and expr == "scared") else 0
@@ -344,11 +537,47 @@ func _draw() -> void:
 	else:
 		_draw_leyla_closeup(cx, top_y, expr)
 
+	_clear_row_fx_buffers()
+	_draw_subconscious_fx_overlay(cx, top_y)
+
+
+func _draw_subconscious_fx_overlay(cx: int, top_y: int) -> void:
+	if _state == ActorState.ENTERING and _phase_progress < 0.90:
+		for k in range(3):
+			var sy := top_y + 12 + ((_glitch_seed * 17 + k * 29) % 76)
+			if sy < COUNTER_TOP_Y:
+				var sw := 28 + ((k * 13 + _glitch_seed * 5) % 36)
+				var sx := cx - int(sw / 2) + (((_glitch_seed + k) % 3) - 1) * 6
+				draw_rect(Rect2(sx, sy, sw, 1), COL_WAKE_BLUE if (k % 2 == 0) else glow_color)
+	elif _state == ActorState.EXITING:
+		if _exit_mode == "peaceful":
+			for mote in _wake_motes:
+				if float(mote["delay"]) <= 0.0:
+					var sz := int(mote["size"])
+					draw_rect(Rect2(roundi(float(mote["x"])), roundi(float(mote["y"])), sz, sz), mote["col"] as Color)
+		elif _exit_mode == "harsh":
+			for k in range(4):
+				var sy := top_y + 8 + ((_glitch_seed * 23 + k * 21) % 86)
+				if sy < COUNTER_TOP_Y:
+					var sw := 36 + ((_glitch_seed * 7 + k * 19) % 44)
+					var sx := cx - int(sw / 2) + (((_glitch_seed + k) % 5) - 2) * 5
+					draw_rect(Rect2(sx, sy, sw, 2), COL_HARSH_RED if (k % 2 == 0) else COL_HARSH_WHITE)
+	elif _state == ActorState.IDLE and _glitch_timer > 0.0:
+		for k in range(2):
+			var sy := top_y + 14 + ((_glitch_seed * 19 + k * 37) % 72)
+			if sy < COUNTER_TOP_Y:
+				var sw := 24 + ((k * 11 + _glitch_seed * 3) % 28)
+				var sx := cx - int(sw / 2) + (((_glitch_seed + k) % 3) - 1) * 4
+				draw_rect(Rect2(sx, sy, sw, 1), COL_HARSH_WHITE if (k % 2 == 0) else glow_color)
+
 
 func _px(x: int, y: int, w: int, h: int, col: Color) -> void:
 	if w <= 0 or h <= 0:
 		return
-	draw_rect(Rect2(x, y, w, h), col)
+	if not _fx_rows_active:
+		draw_rect(Rect2(x, y, w, h), col)
+		return
+	_draw_fx_rows(x, y, w, h, col)
 
 
 func _px_body(x: int, y: int, w: int, h: int, col: Color) -> void:
@@ -357,22 +586,75 @@ func _px_body(x: int, y: int, w: int, h: int, col: Color) -> void:
 	var clipped_h := mini(h, COUNTER_TOP_Y - y)
 	if clipped_h <= 0:
 		return
-	draw_rect(Rect2(x, y, w, clipped_h), col)
+	if not _fx_rows_active:
+		draw_rect(Rect2(x, y, w, clipped_h), col)
+		return
+	_draw_fx_rows(x, y, w, clipped_h, col)
+
+
+func _draw_fx_rows(x: int, y: int, w: int, h: int, col: Color) -> void:
+	var cur_y := -1
+	var run_h := 0
+	var run_shift := 0
+	var run_col := col
+	var has_run := false
+
+	for py in range(y, y + h):
+		var ridx := clampi(py, 0, ROW_BUFFER_H - 1)
+		if not _row_visible[ridx]:
+			if has_run:
+				draw_rect(Rect2(x + run_shift, cur_y, w, run_h), run_col)
+				has_run = false
+			continue
+		var sx := _row_shift_x[ridx]
+		var rcol := _row_override_col[ridx] if _row_has_override[ridx] else col
+		if has_run and sx == run_shift and rcol == run_col and py == cur_y + run_h:
+			run_h += 1
+		else:
+			if has_run:
+				draw_rect(Rect2(x + run_shift, cur_y, w, run_h), run_col)
+			cur_y = py
+			run_h = 1
+			run_shift = sx
+			run_col = rcol
+			has_run = true
+
+	if has_run:
+		draw_rect(Rect2(x + run_shift, cur_y, w, run_h), run_col)
 
 
 func _draw_custom_actor_sprite(tex: Texture2D, cx: int, top_y: int) -> void:
 	var tw := tex.get_width()
 	var th := tex.get_height()
-	if tw == int(size.x) and th == int(size.y):
-		var dx := cx - ACTOR_CENTER_X
-		var dy := top_y - ACTOR_HEAD_Y
-		draw_texture(tex, Vector2(dx, dy))
+	if not _fx_rows_active:
+		if tw == int(size.x) and th == int(size.y):
+			var dx := cx - ACTOR_CENTER_X
+			var dy := top_y - ACTOR_HEAD_Y
+			draw_texture(tex, Vector2(dx, dy))
+		else:
+			var px := cx - floori(float(tw) * 0.5)
+			var py := top_y
+			var visible_h := mini(th, COUNTER_TOP_Y - py)
+			if visible_h > 0:
+				draw_texture_rect_region(tex, Rect2(px, py, tw, visible_h), Rect2(0, 0, tw, visible_h))
 	else:
-		var px := cx - floori(float(tw) * 0.5)
-		var py := top_y
-		var visible_h := mini(th, COUNTER_TOP_Y - py)
-		if visible_h > 0:
-			draw_texture_rect_region(tex, Rect2(px, py, tw, visible_h), Rect2(0, 0, tw, visible_h))
+		var base_px := (cx - ACTOR_CENTER_X) if (tw == int(size.x) and th == int(size.y)) else (cx - floori(float(tw) * 0.5))
+		var base_py := (top_y - ACTOR_HEAD_Y) if (tw == int(size.x) and th == int(size.y)) else top_y
+		var max_h := th if (tw == int(size.x) and th == int(size.y)) else mini(th, COUNTER_TOP_Y - base_py)
+		var sy := 0
+		while sy < max_h:
+			var strip_h := mini(2, max_h - sy)
+			var ridx := clampi(base_py + sy, 0, ROW_BUFFER_H - 1)
+			if _row_visible[ridx]:
+				var sx := _row_shift_x[ridx]
+				var mod_col := _row_override_col[ridx] if _row_has_override[ridx] else Color.WHITE
+				draw_texture_rect_region(
+					tex,
+					Rect2(base_px + sx, base_py + sy, tw, strip_h),
+					Rect2(0, sy, tw, strip_h),
+					mod_col
+				)
+			sy += strip_h
 
 	if _cassette_on_counter and _state == ActorState.IDLE:
 		_draw_counter_cassette(
@@ -392,10 +674,10 @@ func _draw_window_rain() -> void:
 		var col := glow_color if (i % 6 == 0) else rain_color
 		var head_clip := Rect2i(p.x, p.y, 1, 2).intersection(WINDOW_RECT)
 		if head_clip.has_area():
-			_px(head_clip.position.x, head_clip.position.y, head_clip.size.x, head_clip.size.y, col)
+			draw_rect(Rect2(head_clip.position.x, head_clip.position.y, head_clip.size.x, head_clip.size.y), col)
 		var tail_clip := Rect2i(p.x + 1, p.y - 2, 1, 2).intersection(WINDOW_RECT)
 		if tail_clip.has_area():
-			_px(tail_clip.position.x, tail_clip.position.y, tail_clip.size.x, tail_clip.size.y, col)
+			draw_rect(Rect2(tail_clip.position.x, tail_clip.position.y, tail_clip.size.x, tail_clip.size.y), col)
 
 
 func _draw_facial_expression(

@@ -246,6 +246,7 @@ func _on_confirm_pressed() -> void:
 		_mismatch_flash = 0.30
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
+		report_mistake()
 		emit_prompt_key("MG_VOLT_MISMATCH", Color("#FF3B4E"))
 		queue_redraw()
 

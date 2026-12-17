@@ -172,6 +172,7 @@ func _attempt_cut() -> void:
 		_shake_timer = 0.14
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
+		report_mistake()
 
 		if _errors >= _max_errors:
 			if strike_button != null:

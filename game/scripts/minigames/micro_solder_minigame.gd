@@ -167,6 +167,7 @@ func _on_pointer_up() -> void:
 		_tick_accum = 0.0
 		_early_releases += 1
 		AudioManager.play_tape_tick()
+		report_mistake()
 		emit_prompt_key("MG_SOLDER_EARLY", Color("#E09F3E"))
 		queue_redraw()
 
@@ -183,6 +184,7 @@ func _trigger_burn(joint_idx: int) -> void:
 
 	AudioManager.play_anomaly_buzz()
 	AudioManager.haptic_error()
+	report_mistake()
 
 	if _burns >= _max_burns:
 		AudioManager.play_result_tone(false)

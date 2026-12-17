@@ -237,6 +237,7 @@ func _handle_pointer_press(pos: Vector2) -> void:
 		_error_flash_timer = ERROR_FLASH_SEC
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
+		report_mistake()
 
 		if _mistakes < _max_mistakes:
 			_input_idx = 0

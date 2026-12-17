@@ -1,6 +1,7 @@
 extends Control
 
 signal completed(success: bool, score: float)
+signal minigame_mistake()
 
 const HEAT_RECT := Rect2i(6, 2, 258, 11)
 const PANEL_RECT := Rect2i(5, 15, 260, 221)
@@ -167,6 +168,8 @@ func _launch_current_stage() -> bool:
 		active_minigame.connect("completed", _on_minigame_completed)
 	if active_minigame.has_signal("prompt_changed"):
 		active_minigame.connect("prompt_changed", _on_minigame_prompt_changed)
+	if active_minigame.has_signal("mistake_made"):
+		active_minigame.connect("mistake_made", _on_active_minigame_mistake)
 
 	canvas_host.add_child(active_minigame)
 	visible = true
@@ -224,6 +227,10 @@ func _on_minigame_prompt_changed(txt: String, col: Color) -> void:
 	if hint_label != null:
 		hint_label.text = txt
 		hint_label.add_theme_color_override("font_color", col)
+
+
+func _on_active_minigame_mistake() -> void:
+	minigame_mistake.emit()
 
 
 func _on_minigame_completed(success: bool, score: float) -> void:

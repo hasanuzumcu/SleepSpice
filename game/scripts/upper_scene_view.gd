@@ -5,6 +5,8 @@ signal visitor_entered()
 signal visitor_exited()
 signal dialogue_choice_selected(choice_index: int, choice_data: Dictionary)
 
+const SleepTokenIconScript := preload("res://scripts/sleep_token_icon.gd")
+
 const BACKDROP_SPRITE_PATH := "res://assets/sprites/upper_scene_indexed.png"
 const AURA_TRANSITION_SEC := 1.5
 
@@ -59,12 +61,17 @@ const VISITOR_VOICE_PITCHES := {
 @onready var top_bar: ColorRect = $TopBar
 @onready var top_left_label: Label = $TopBar/TopLeftLabel
 @onready var top_right_label: Label = $TopBar/TopRightLabel
+@onready var shop_area: Control = $ShopArea
 @onready var aura_backdrop: TextureRect = $ShopArea/AuraBackdrop
 @onready var actor_overlay: Control = $ShopArea/ShopActorOverlay
 @onready var speech_bubble: Control = $ShopArea/SpeechBubbleView
 @onready var debug_layer: Control = $ShopArea/AuraDebugLayer
 
+var top_token_icon: Control = null
 var top_credit_label: Label = null
+var top_trust_icon: Control = null
+var top_trust_label: Label = null
+var rem_status_badge: Control = null
 var current_aura: String = "midnight_blue"
 var current_mood: String = "neutral"
 
@@ -78,13 +85,106 @@ var _current_speaker_key: String = ""
 var _current_choices: Array = []
 var _current_night: int = 1
 var _current_clock: String = "01:15"
+var _displayed_credits: int = 0
+var _credit_hold_active: bool = false
+var _hud_pulse_timer: float = 0.0
+
+
+class TrustHudIcon extends Control:
+	var icon_color: Color = Color("#E09F3E")
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		size = Vector2(9, 10)
+
+	func set_icon_color(col: Color) -> void:
+		icon_color = col
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(2, 1, 5, 8), Color("#0B1020"))
+		draw_rect(Rect2(1, 2, 7, 6), Color("#0B1020"))
+		draw_rect(Rect2(0, 4, 9, 2), Color("#0B1020"))
+		# Eye / dream-crescent silhouette
+		draw_rect(Rect2(2, 2, 5, 1), icon_color)
+		draw_rect(Rect2(1, 3, 2, 1), icon_color)
+		draw_rect(Rect2(6, 3, 2, 1), icon_color)
+		draw_rect(Rect2(1, 4, 1, 2), icon_color)
+		draw_rect(Rect2(7, 4, 1, 2), icon_color)
+		draw_rect(Rect2(1, 6, 2, 1), icon_color)
+		draw_rect(Rect2(6, 6, 2, 1), icon_color)
+		draw_rect(Rect2(2, 7, 5, 1), icon_color)
+		draw_rect(Rect2(3, 4, 3, 2), Color("#E8ECF2"))
+		draw_rect(Rect2(4, 4, 1, 2), Color("#0B1020"))
+
+
+class RemStatusBadge extends Control:
+	var rem_state: String = "deep"
+	var _blink_accum: float = 0.0
+	var _lbl: Label = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		position = Vector2(74, 206)
+		size = Vector2(122, 13)
+		_lbl = Label.new()
+		_lbl.position = Vector2(11, 1)
+		_lbl.size = Vector2(107, 11)
+		_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lbl.clip_text = true
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_lbl)
+		set_rem_state("deep")
+
+	func set_rem_state(next_state: String) -> void:
+		rem_state = next_state
+		if _lbl != null:
+			match rem_state:
+				"critical":
+					_lbl.text = tr("HUD_REM_CRITICAL")
+					_lbl.add_theme_color_override("font_color", Color("#FF3B4E"))
+				"restless":
+					_lbl.text = tr("HUD_REM_RESTLESS")
+					_lbl.add_theme_color_override("font_color", Color("#F4C95D"))
+				_:
+					_lbl.text = tr("HUD_REM_DEEP")
+					_lbl.add_theme_color_override("font_color", Color("#39D98A"))
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		_blink_accum += delta
+		if _blink_accum >= 0.25:
+			_blink_accum = fmod(_blink_accum, 0.25)
+			queue_redraw()
+
+	func _draw() -> void:
+		var border_col := Color("#39D98A")
+		var led_col := Color("#39D98A")
+		var pulse_on := (int(Time.get_ticks_msec() / 240) % 2 == 0)
+		if rem_state == "critical":
+			border_col = Color("#FF3B4E") if pulse_on else Color("#8F1D2C")
+			led_col = Color("#FF3B4E") if pulse_on else Color("#4A121C")
+		elif rem_state == "restless":
+			border_col = Color("#F4C95D")
+			led_col = Color("#F4C95D") if pulse_on else Color("#8C621F")
+
+		draw_rect(Rect2(1, 1, int(size.x), int(size.y)), Color("#050810"))
+		draw_rect(Rect2(0, 0, int(size.x), int(size.y)), border_col)
+		draw_rect(Rect2(1, 1, int(size.x) - 2, int(size.y) - 2), Color("#0B1020"))
+		draw_rect(Rect2(4, 4, 5, 5), Color("#181C24"))
+		draw_rect(Rect2(5, 5, 3, 3), led_col)
 
 
 func _ready() -> void:
 	_load_backdrop_texture()
 	_build_debug_aura_buttons()
 	debug_layer.visible = show_aura_debug_buttons
-	_setup_credit_label()
+	_setup_hud_indicators()
+	_setup_rem_badge()
 	top_left_label.text = tr("GAME_TITLE")
 	actor_overlay.connect("walk_in_finished", func() -> void: visitor_entered.emit())
 	actor_overlay.connect("walk_out_finished", func() -> void: visitor_exited.emit())
@@ -92,7 +192,17 @@ func _ready() -> void:
 	set_aura_immediate("midnight_blue")
 	GameState.player_name_changed.connect(_on_player_name_changed)
 	GameState.credits_changed.connect(_on_credits_changed)
+	GameState.trust_changed.connect(_on_trust_changed)
+	_displayed_credits = GameState.credits
 	_refresh_credit_display()
+	_refresh_trust_display()
+
+
+func _process(delta: float) -> void:
+	if _hud_pulse_timer > 0.0:
+		_hud_pulse_timer = maxf(0.0, _hud_pulse_timer - delta)
+		if _hud_pulse_timer <= 0.0 and top_credit_label != null:
+			top_credit_label.add_theme_color_override("font_color", Color("#78E8FF"))
 
 
 func set_aura_debug_visible(enabled: bool) -> void:
@@ -155,25 +265,102 @@ func set_header_info(night_num: int, clock_text: String) -> void:
 	_refresh_credit_display()
 
 
-func _setup_credit_label() -> void:
+func _setup_hud_indicators() -> void:
+	top_token_icon = SleepTokenIconScript.new()
+	top_token_icon.name = "TopTokenIcon"
+	top_token_icon.position = Vector2(66, 4)
+	top_token_icon.call("setup_icon", true)
+	top_bar.add_child(top_token_icon)
+
 	top_credit_label = Label.new()
 	top_credit_label.name = "TopCreditLabel"
-	top_credit_label.position = Vector2(68, 4)
-	top_credit_label.size = Vector2(84, 12)
-	top_credit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_credit_label.position = Vector2(78, 4)
+	top_credit_label.size = Vector2(28, 12)
+	top_credit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	top_credit_label.clip_text = true
-	top_credit_label.add_theme_color_override("font_color", Color("#F4C95D"))
+	top_credit_label.add_theme_color_override("font_color", Color("#78E8FF"))
 	top_bar.add_child(top_credit_label)
+
+	top_trust_icon = TrustHudIcon.new()
+	top_trust_icon.name = "TopTrustIcon"
+	top_trust_icon.position = Vector2(109, 4)
+	top_bar.add_child(top_trust_icon)
+
+	top_trust_label = Label.new()
+	top_trust_label.name = "TopTrustLabel"
+	top_trust_label.position = Vector2(120, 4)
+	top_trust_label.size = Vector2(28, 12)
+	top_trust_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	top_trust_label.clip_text = true
+	top_bar.add_child(top_trust_label)
+
+
+func _setup_rem_badge() -> void:
+	rem_status_badge = RemStatusBadge.new()
+	rem_status_badge.name = "RemStatusBadge"
+	rem_status_badge.visible = false
+	shop_area.add_child(rem_status_badge)
+	shop_area.move_child(rem_status_badge, actor_overlay.get_index() + 1)
 
 
 func _on_credits_changed(_new_credits: int) -> void:
-	_refresh_credit_display()
+	if not _credit_hold_active:
+		_displayed_credits = GameState.credits
+		_refresh_credit_display()
+
+
+func _on_trust_changed(_new_trust: int, _delta: int) -> void:
+	_refresh_trust_display()
 
 
 func _refresh_credit_display() -> void:
 	if top_credit_label == null:
 		return
-	top_credit_label.text = GameState.tr_fmt("HUD_CREDITS", {"cr": str(GameState.credits)})
+	top_credit_label.text = GameState.tr_fmt("HUD_TOKENS_SHORT", {"cr": str(_displayed_credits)})
+
+
+func _refresh_trust_display() -> void:
+	if top_trust_label == null:
+		return
+	var tier := GameState.get_trust_tier_info()
+	var t_col := Color(String(tier.get("color", "#E09F3E")))
+	top_trust_label.text = GameState.tr_fmt("HUD_TRUST_PCT", {"trust": str(GameState.trust)})
+	top_trust_label.add_theme_color_override("font_color", t_col)
+	if top_trust_icon != null:
+		top_trust_icon.call("set_icon_color", t_col)
+
+
+func hold_displayed_credits(val: int) -> void:
+	_credit_hold_active = true
+	_displayed_credits = val
+	_refresh_credit_display()
+
+
+func add_displayed_credits_step(delta_cr: int, is_final: bool = false) -> void:
+	_displayed_credits += delta_cr
+	if is_final:
+		_credit_hold_active = false
+		_displayed_credits = GameState.credits
+	if top_token_icon != null:
+		top_token_icon.call("trigger_pulse", 0.26)
+	_hud_pulse_timer = 0.24
+	if top_credit_label != null:
+		top_credit_label.add_theme_color_override("font_color", Color("#FF7AD9"))
+	_refresh_credit_display()
+
+
+func get_token_hud_target_pos() -> Vector2:
+	return Vector2(71, 9)
+
+
+func set_rem_status(state_id: String) -> void:
+	if rem_status_badge != null:
+		rem_status_badge.call("set_rem_state", state_id)
+
+
+func set_rem_status_visible(vis: bool) -> void:
+	if rem_status_badge != null:
+		rem_status_badge.visible = vis
 
 
 func set_visitor_visuals(visitor_style: String, actor_sprite_path: String, expression_paths: Variant = {}) -> void:
@@ -192,9 +379,9 @@ func play_visitor_enter(duration: float = 0.82) -> void:
 	actor_overlay.call("play_enter_animation", duration)
 
 
-func play_visitor_exit(duration: float = 0.80) -> void:
+func play_visitor_exit(duration: float = 0.80, exit_mode: String = "auto") -> void:
 	speech_bubble.call("hide_bubble")
-	actor_overlay.call("play_exit_animation", duration)
+	actor_overlay.call("play_exit_animation", duration, exit_mode)
 
 
 func set_cassette_on_counter(on_counter: bool, animate_drop: bool = true) -> void:
@@ -208,6 +395,10 @@ func set_visitor_mood(mood: String) -> void:
 
 func trigger_anomaly_flinch(duration: float = 0.60) -> void:
 	actor_overlay.call("trigger_anomaly_flinch", duration)
+
+
+func trigger_subconscious_glitch(duration: float = 0.42, amp_px: int = 2) -> void:
+	actor_overlay.call("trigger_subconscious_glitch", duration, amp_px)
 
 
 func set_dialogue(speaker_key: String, dialogue_key: String, mood: String = "neutral", choices: Array = [], instant: bool = false) -> void:

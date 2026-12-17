@@ -1,5 +1,13 @@
 # SleepSplice — Oyun Tasarım İskeleti (v0.1)
 
+## Temel Evren Kuralı (Bilinçaltı Yansıması)
+- Dükkâna gelen ziyaretçiler sokaktan yürüyerek içeri giren fiziksel müşteriler değildir; o an yataklarında uyumakta olan insanların **bilinçaltı yansımalarıdır (REM projeksiyonları)**.
+- Oyuncu alt tezgâhtaki analog teypte rüya kasetini sarıp tamir ederken ziyaretçinin fiziksel bedeni evinde uyumaya devam eder; kasetin durumu doğrudan uyuyan kişinin REM kararlılığını etkiler.
+- Tamirin sonucu uyanışı belirler:
+  - **Temiz Yama (`PATCH` / `COPY_PATCH`)**: Anı korunarak kâbus onarılır; bilinçaltı yansıması yumuşak açık mavi/pembe parıltıyla dağılarak kişi huzurla uyanır.
+  - **Kesim (`CUT` / `COPY_CUT`)**: Kâbus durur ancak o ana ait anı silinir; yansıma buruk ve soluk şekilde çekilir.
+  - **Yanlış Kare / Aşırı Isınma / Müdahalesiz (`WRONG_FRAME` / `OVERHEAT` / `UNTOUCHED`)**: Yansıma sert parazit sıçramasıyla kopar; uyuyan kişi sabahın köründe ter içinde sıçrayarak uyanır.
+
 ## Çekirdek Döngü
 1. Ziyaretçi tezgâha gelir; arka plan ışığı ve yağmur ziyaretçinin **Rüya Aurasına** göre renk değiştirir.
 2. Kısa diyalog ve portre ipuçları gösterilir (Üst %50).

@@ -282,6 +282,34 @@ def gen_speech_tick() -> list[float]:
 	return out
 
 
+def gen_token_chime() -> list[float]:
+	"""Crystalline lo-fi dream-token chime (~270 ms) with ascending 3-note bell arpeggio."""
+	n = int(SAMPLE_RATE * 0.27)
+	notes = [
+		(0.000, 880.00, 0.42),
+		(0.065, 1174.66, 0.46),
+		(0.130, 1567.98, 0.54),
+	]
+	out: list[float] = []
+	lp = 0.0
+	for i in range(n):
+		t = i / float(SAMPLE_RATE)
+		sample = 0.0
+		for t_start, freq, amp in notes:
+			if t >= t_start:
+				dt = t - t_start
+				att = min(1.0, dt / 0.005)
+				dec = math.exp(-dt * 12.5)
+				f = freq * (1.0 + 0.002 * math.sin(TWO_PI * 7.0 * dt))
+				sine_bell = math.sin(TWO_PI * f * dt)
+				tri = (2.0 / math.pi) * math.asin(math.sin(TWO_PI * f * dt))
+				sparkle = 0.22 * math.sin(TWO_PI * (f * 2.0) * dt) * math.exp(-dt * 18.0)
+				sample += (0.62 * sine_bell + 0.28 * tri + sparkle) * att * dec * amp
+		lp += 0.52 * (sample - lp)
+		out.append(quantize_lofi(lp, 128))
+	return out
+
+
 def main() -> None:
 	repo_root = Path(__file__).resolve().parent.parent
 	audio_dir = repo_root / "game" / "assets" / "audio"
@@ -296,6 +324,7 @@ def main() -> None:
 		("play_fail.wav", gen_play_fail(), 0.78),
 		("overheat_beep.wav", gen_overheat_beep(), 0.72),
 		("speech_tick.wav", gen_speech_tick(), 0.62),
+		("token_chime.wav", gen_token_chime(), 0.76),
 	]
 
 	for filename, samples, gain in specs:

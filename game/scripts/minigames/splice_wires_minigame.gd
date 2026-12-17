@@ -228,6 +228,7 @@ func _evaluate_pair(src_left: bool, src_row: int, dst_left: bool, dst_row: int) 
 		_error_flash = 0.24
 		AudioManager.play_anomaly_buzz()
 		AudioManager.haptic_error()
+		report_mistake()
 		emit_prompt_key("MG_SPLICE_ERR", Color("#FF3B4E"))
 		queue_redraw()
 

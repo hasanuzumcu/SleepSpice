@@ -19,6 +19,7 @@ func get_save_preview() -> Dictionary:
 	var cr_val := maxi(0, int(data.get("credits", 0)))
 	var xp_val := maxi(0, int(data.get("xp", 0)))
 	var rank_val := GameState.get_rank_level_for_xp(xp_val)
+	var trust_val := clampi(int(data.get("trust", GameState.INITIAL_TRUST)), 0, 100)
 
 	var archive_cnt := 0
 	var raw_archive: Variant = data.get("black_tape_archive", [])
@@ -36,6 +37,7 @@ func get_save_preview() -> Dictionary:
 		"credits": cr_val,
 		"xp": xp_val,
 		"rank_level": rank_val,
+		"trust": trust_val,
 		"archive_count": archive_cnt,
 		"upgrade_count": upgrade_cnt
 	}
@@ -92,6 +94,9 @@ func _read_valid_save_dict() -> Dictionary:
 	var cr_raw: Variant = data.get("credits")
 	var xp_raw: Variant = data.get("xp")
 	if not (_is_number(night_raw) and _is_number(cr_raw) and _is_number(xp_raw)):
+		return {}
+
+	if data.has("trust") and not _is_number(data.get("trust")):
 		return {}
 
 	if int(night_raw) < 1 or int(cr_raw) < 0 or int(xp_raw) < 0:
