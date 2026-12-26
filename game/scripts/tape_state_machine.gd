@@ -3,6 +3,7 @@ extends Control
 signal case_evaluated(result: Dictionary)
 signal rem_state_changed(rem_state: String)
 signal visitor_glitch_requested(duration: float, amp_px: int)
+signal juice_fx_requested(fx_type: String, payload: Dictionary)
 
 enum State {
 	LOADING_CASE,
@@ -120,6 +121,7 @@ func _setup_minigame_overlay() -> void:
 	minigame_overlay.visible = false
 	minigame_overlay.connect("completed", _on_minigame_completed)
 	minigame_overlay.connect("minigame_mistake", _on_minigame_mistake)
+	minigame_overlay.connect("stage_cleared", _on_minigame_stage_cleared)
 	add_child(minigame_overlay)
 
 
@@ -183,7 +185,29 @@ func set_deck_paused(paused: bool) -> void:
 	if paused:
 		_hide_patch_selector()
 		_close_minigame_silently()
+	_sync_live_reels()
 	_refresh_coolant_button()
+
+
+func _sync_live_reels() -> void:
+	var loaded: bool = (not deck_paused and not runtime_frames.is_empty() and not _is_burned)
+	cassette_bay.call("set_tape_loaded", loaded)
+	tape_strip.call("set_tape_loaded", loaded)
+	if not loaded:
+		tape_strip.call("set_reel_drive_speed", 0.0)
+		cassette_bay.call("set_reel_drive_speed", 0.0)
+		return
+	var drive_speed: float = 0.0
+	if current_state == State.PLAYING:
+		drive_speed = 11.5
+	elif current_state == State.MINIGAME:
+		drive_speed = 7.0
+	elif current_state == State.APPLYING_ACTION:
+		drive_speed = 14.0
+	tape_strip.call("set_reel_drive_speed", drive_speed)
+	var active_vel_var: Variant = tape_strip.call("get_active_reel_speed")
+	var active_vel: float = float(active_vel_var) if (active_vel_var is float or active_vel_var is int) else drive_speed
+	cassette_bay.call("set_reel_drive_speed", active_vel)
 
 
 func load_case(data: Dictionary, clear_case_archive: bool = false, preserve_heat: bool = false) -> void:
@@ -259,6 +283,8 @@ func _process(delta: float) -> void:
 	if deck_paused:
 		return
 
+	_sync_live_reels()
+
 	if _rem_shock > 0.0:
 		_rem_shock = maxf(0.0, _rem_shock - delta * 0.22)
 
@@ -327,6 +353,7 @@ func _trigger_overheat_burn() -> void:
 	AudioManager.play_result_tone(false)
 	AudioManager.haptic_error()
 	_trigger_panel_shake(2, 0.056, true)
+	juice_fx_requested.emit("shake_error", {"duration": 0.22, "amp_px": 2, "red_vignette": true})
 
 	cassette_bay.call("set_burned", true)
 	oscilloscope.call("set_burned", true)
@@ -557,6 +584,7 @@ func _on_patch_button_pressed() -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
+		juice_fx_requested.emit("shake_error", {"duration": 0.20, "amp_px": 2, "red_vignette": true})
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
 		_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 		return
@@ -573,6 +601,7 @@ func _on_patch_symbol_selected(patch_id: String) -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
+		juice_fx_requested.emit("shake_error", {"duration": 0.20, "amp_px": 2, "red_vignette": true})
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
 		_register_rem_disturbance(0.38, 0.4, 0.32, 1)
 		return
@@ -594,6 +623,7 @@ func _apply_patch_to_frame(patch_id: String) -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
+		juice_fx_requested.emit("shake_error", {"duration": 0.20, "amp_px": 2, "red_vignette": true})
 		_set_status_text("STATUS_PATCH_EMPTY", Color("#FF3B4E"))
 		return
 
@@ -603,8 +633,11 @@ func _apply_patch_to_frame(patch_id: String) -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		_register_rem_disturbance(1.0, 2.5, 0.65, 2)
+		juice_fx_requested.emit("shake_error", {"duration": 0.20, "amp_px": 2, "red_vignette": true})
 	else:
 		AudioManager.haptic_light()
+		juice_fx_requested.emit("sparks", {"origin": Vector2(135, 355), "count": 16})
+		juice_fx_requested.emit("action_flash", {"rect": Rect2i(111, 352, 48, 46), "color": Color("#78E8FF"), "duration": 0.16})
 
 	_transition_to(State.APPLYING_ACTION)
 	frame["intervention"] = "PATCH"
@@ -683,6 +716,7 @@ func _apply_copy_to_frame() -> void:
 	cassette_bay.call("trigger_archive_flash")
 	cassette_bay.call("advance_reels", 1)
 	oscilloscope.call("trigger_flash", "COPY")
+	juice_fx_requested.emit("action_flash", {"rect": Rect2i(111, 352, 48, 46), "color": Color("#D4A5FF"), "duration": 0.15})
 	tape_strip.queue_redraw()
 	_sync_oscilloscope_and_time()
 	var copy_key := "STATUS_ACTION_COPY" if newly_added else "STATUS_ALREADY_COPIED"
@@ -704,8 +738,10 @@ func _apply_cut_to_frame() -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		_register_rem_disturbance(1.0, 2.5, 0.65, 2)
+		juice_fx_requested.emit("shake_error", {"duration": 0.20, "amp_px": 2, "red_vignette": true})
 	else:
 		AudioManager.haptic_light()
+		juice_fx_requested.emit("action_flash", {"rect": Rect2i(111, 352, 48, 46), "color": Color("#FFB347"), "duration": 0.15})
 
 	_transition_to(State.APPLYING_ACTION)
 	frame["intervention"] = "CUT"
@@ -779,6 +815,7 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 	if success:
 		if score >= 0.0:
 			_case_mg_scores.append(clampf(score, 0.0, 1.0))
+		juice_fx_requested.emit("sparks", {"origin": Vector2(135, 340), "count": 18})
 		if action_id == "CUT":
 			_apply_cut_to_frame()
 		elif action_id == "PATCH":
@@ -815,6 +852,7 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 		AudioManager.haptic_error()
 		_trigger_panel_shake(2, 0.056, true)
 		oscilloscope.call("trigger_flash", "DENY")
+		juice_fx_requested.emit("shake_error", {"duration": 0.20, "amp_px": 2, "red_vignette": true})
 		var has_ant := GameState.has_upgrade("rem_stabilizer")
 		_register_rem_disturbance(0.40 if has_ant else 0.75, 0.75 if has_ant else 1.5, 0.55, 2)
 		if action_id == "CUT":
@@ -840,6 +878,13 @@ func _on_minigame_mistake() -> void:
 		0.24 if has_ant else 0.42,
 		1 if has_ant else 2
 	)
+	juice_fx_requested.emit("shake_error", {"duration": 0.15, "amp_px": 1, "red_vignette": true})
+
+
+func _on_minigame_stage_cleared() -> void:
+	if _is_burned or deck_paused:
+		return
+	juice_fx_requested.emit("sparks", {"origin": Vector2(135, 340), "count": 12})
 
 
 func _register_rem_disturbance(shock_add: float, penalty_add: float, glitch_dur: float, glitch_amp: int) -> void:
@@ -850,10 +895,13 @@ func _register_rem_disturbance(shock_add: float, penalty_add: float, glitch_dur:
 
 
 func _update_rem_state(force_emit: bool = false) -> void:
+	var prev_state: String = _current_rem_state
 	var next_state := _compute_rem_state()
 	if force_emit or next_state != _current_rem_state:
 		_current_rem_state = next_state
 		rem_state_changed.emit(_current_rem_state)
+		if not force_emit and _current_rem_state == "critical" and prev_state != "critical" and not _is_burned:
+			juice_fx_requested.emit("shake_error", {"duration": 0.16, "amp_px": 1, "red_vignette": true})
 
 
 func _compute_rem_state() -> String:

@@ -2,6 +2,9 @@ extends Control
 
 var tape_label_text: String = ""
 var reel_step: int = 0
+var _reel_phase: float = 0.0
+var _drive_speed: float = 0.0
+var _tape_loaded: bool = false
 var archive_count: int = 0
 var archive_flash: float = 0.0
 var is_burned: bool = false
@@ -12,9 +15,21 @@ var is_burned: bool = false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	archive_count = GameState.black_tape_archive.size()
 	_refresh_archive_text()
 	GameState.black_tape_updated.connect(_on_black_tape_updated)
+
+
+func set_tape_loaded(loaded: bool) -> void:
+	_tape_loaded = loaded
+	if not _tape_loaded:
+		_drive_speed = 0.0
+	queue_redraw()
+
+
+func set_reel_drive_speed(speed: float) -> void:
+	_drive_speed = speed
 
 
 func set_case_tape_label(case_number: int, visitor_name_key: String) -> void:
@@ -49,7 +64,8 @@ func set_burned(burned: bool) -> void:
 
 
 func advance_reels(steps: int = 1) -> void:
-	reel_step = posmod(reel_step + steps, 4)
+	_reel_phase = fposmod(_reel_phase + float(steps), 8.0)
+	reel_step = int(floor(_reel_phase)) % 8
 	queue_redraw()
 
 
@@ -72,8 +88,17 @@ func _refresh_archive_text() -> void:
 
 
 func _process(delta: float) -> void:
+	var dirty: bool = false
 	if archive_flash > 0.0:
 		archive_flash = maxf(0.0, archive_flash - delta)
+		dirty = true
+	if _tape_loaded and not is_burned and absf(_drive_speed) > 0.08:
+		_reel_phase = fposmod(_reel_phase + _drive_speed * delta, 8.0)
+		var next_step: int = int(floor(_reel_phase)) % 8
+		if next_step != reel_step:
+			reel_step = next_step
+			dirty = true
+	if dirty:
 		queue_redraw()
 
 
@@ -106,8 +131,11 @@ func _draw() -> void:
 		draw_rect(Rect2(47, 40, 4, 3), Color("#FF3B4E"))
 	else:
 		draw_rect(Rect2(34, 34, w - 68, 10), Color("#3A281E"))
-		for sx in range(36, w - 36, 3):
+		var tape_shift: int = reel_step % 3
+		for sx in range(36 + tape_shift, w - 36, 3):
 			draw_rect(Rect2(sx, 36, 1, 6), Color("#475263"))
+		if _tape_loaded and absf(_drive_speed) > 0.25:
+			draw_rect(Rect2(36, 35, w - 72, 1), Color("#78E8FF", 0.35))
 
 	_draw_pixel_reel(Vector2i(23, 39), reel_step)
 	_draw_pixel_reel(Vector2i(w - 24, 39), reel_step)
@@ -122,20 +150,36 @@ func _draw() -> void:
 
 
 func _draw_pixel_reel(center: Vector2i, step: int) -> void:
-	draw_rect(Rect2(center.x - 6, center.y - 6, 12, 12), Color("#475263"))
+	var active_spin: bool = (_tape_loaded and not is_burned and absf(_drive_speed) > 0.25)
+	var rim_col: Color = Color("#78E8FF") if active_spin else Color("#475263")
+	draw_rect(Rect2(center.x - 6, center.y - 6, 12, 12), rim_col)
 	draw_rect(Rect2(center.x - 5, center.y - 5, 10, 10), Color("#E8ECF2"))
 	draw_rect(Rect2(center.x - 3, center.y - 3, 6, 6), Color("#0B1020"))
+	draw_rect(Rect2(center.x - 1, center.y - 1, 2, 2), Color("#475263"))
 
-	match step:
+	var s: int = posmod(step, 8)
+	match s:
 		0:
 			draw_rect(Rect2(center.x - 1, center.y - 5, 2, 2), Color("#181C24"))
 			draw_rect(Rect2(center.x - 1, center.y + 3, 2, 2), Color("#181C24"))
 		1:
-			draw_rect(Rect2(center.x + 3, center.y - 4, 2, 2), Color("#181C24"))
-			draw_rect(Rect2(center.x - 5, center.y + 2, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x + 2, center.y - 5, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x - 4, center.y + 3, 2, 2), Color("#181C24"))
 		2:
-			draw_rect(Rect2(center.x - 5, center.y - 1, 2, 2), Color("#181C24"))
-			draw_rect(Rect2(center.x + 3, center.y - 1, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x + 3, center.y - 3, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x - 5, center.y + 1, 2, 2), Color("#181C24"))
 		3:
-			draw_rect(Rect2(center.x - 5, center.y - 4, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x + 3, center.y - 1, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x - 5, center.y - 1, 2, 2), Color("#181C24"))
+		4:
 			draw_rect(Rect2(center.x + 3, center.y + 2, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x - 5, center.y - 4, 2, 2), Color("#181C24"))
+		5:
+			draw_rect(Rect2(center.x + 1, center.y + 3, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x - 3, center.y - 5, 2, 2), Color("#181C24"))
+		6:
+			draw_rect(Rect2(center.x - 2, center.y + 3, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x, center.y - 5, 2, 2), Color("#181C24"))
+		7:
+			draw_rect(Rect2(center.x - 4, center.y + 2, 2, 2), Color("#181C24"))
+			draw_rect(Rect2(center.x + 2, center.y - 4, 2, 2), Color("#181C24"))

@@ -17,16 +17,62 @@ var is_tape_burned: bool = false
 var is_head_foggy: bool = false
 
 var _scroll_px: float = 0.0
+var _last_scroll_px: float = 0.0
 var _is_dragging: bool = false
 var _drag_moved: bool = false
 var _press_x: float = 0.0
 var _press_scroll: float = 0.0
 var _snap_tween: Tween = null
+var _tape_loaded: bool = false
+var _external_reel_speed: float = 0.0
+var _scrub_reel_vel: float = 0.0
+var _reel_phase: float = 0.0
+var _last_reel_step: int = 0
 
 
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+func set_tape_loaded(loaded: bool) -> void:
+	_tape_loaded = loaded
+	if not _tape_loaded:
+		_external_reel_speed = 0.0
+		_scrub_reel_vel = 0.0
+	queue_redraw()
+
+
+func set_reel_drive_speed(speed: float) -> void:
+	_external_reel_speed = speed
+
+
+func get_active_reel_speed() -> float:
+	if not _tape_loaded or is_tape_burned:
+		return 0.0
+	return _external_reel_speed + _scrub_reel_vel
+
+
+func _process(delta: float) -> void:
+	var scroll_delta: float = _scroll_px - _last_scroll_px
+	_last_scroll_px = _scroll_px
+	if absf(scroll_delta) > 0.01:
+		var inst_vel: float = clampf((scroll_delta / maxf(delta, 0.008)) * 0.14, -22.0, 22.0)
+		_scrub_reel_vel = lerpf(_scrub_reel_vel, inst_vel, 0.55)
+	else:
+		_scrub_reel_vel = move_toward(_scrub_reel_vel, 0.0, delta * 28.0)
+
+	if not _tape_loaded or is_tape_burned:
+		return
+
+	var total_speed: float = _external_reel_speed + _scrub_reel_vel
+	if absf(total_speed) > 0.08:
+		_reel_phase = fposmod(_reel_phase + total_speed * delta, 8.0)
+		var step_i: int = int(floor(_reel_phase)) % 8
+		if step_i != _last_reel_step:
+			_last_reel_step = step_i
+			queue_redraw()
 
 
 func setup_frames(new_frames: Array[Dictionary], initial_idx: int = 0, freq_tuned: bool = true) -> void:
@@ -37,6 +83,8 @@ func setup_frames(new_frames: Array[Dictionary], initial_idx: int = 0, freq_tune
 	selected_index = clampi(initial_idx, 0, max(0, frames.size() - 1))
 	_kill_snap_tween()
 	_scroll_px = float(selected_index * STRIDE)
+	_last_scroll_px = _scroll_px
+	_tape_loaded = not frames.is_empty()
 	queue_redraw()
 
 
@@ -256,6 +304,45 @@ func _draw() -> void:
 			draw_string(font, Vector2(cx - int(ti_w / 2), 83), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, text_col)
 
 	_draw_playhead_arrow(CENTER_X, 1)
+	_draw_strip_guide_reels(w)
+
+
+func _draw_strip_guide_reels(w: int) -> void:
+	var step_i: int = int(floor(_reel_phase)) % 8
+	var is_moving: bool = (_tape_loaded and not is_tape_burned and absf(_external_reel_speed + _scrub_reel_vel) > 0.25)
+	_draw_mini_reel(Vector2i(11, 4), step_i, is_moving)
+	_draw_mini_reel(Vector2i(w - 12, 4), step_i, is_moving)
+
+	# Subtle moving magnetic tension ticks flanking the mini reels when active
+	var tick_col: Color = Color("#78E8FF") if is_moving else Color("#2A313D")
+	var shift: int = step_i % 4
+	for k in range(3):
+		var lx: int = 21 + ((k * 8 + shift * 2) % 24)
+		var rx: int = w - 45 + ((k * 8 + shift * 2) % 24)
+		draw_rect(Rect2(lx, 3, 2, 1), tick_col)
+		draw_rect(Rect2(rx, 3, 2, 1), tick_col)
+
+
+func _draw_mini_reel(center: Vector2i, step_i: int, active: bool) -> void:
+	var rim_col: Color = Color("#78E8FF") if active else Color("#475263")
+	var body_col: Color = Color("#2A313D") if not is_tape_burned else Color("#4A121C")
+	var spoke_col: Color = Color("#E8ECF2") if active else Color("#8A95A6")
+	draw_rect(Rect2(center.x - 3, center.y - 3, 7, 7), rim_col)
+	draw_rect(Rect2(center.x - 2, center.y - 2, 5, 5), body_col)
+	draw_rect(Rect2(center.x, center.y, 1, 1), Color("#0B1020"))
+	match step_i % 4:
+		0:
+			draw_rect(Rect2(center.x, center.y - 2, 1, 1), spoke_col)
+			draw_rect(Rect2(center.x, center.y + 2, 1, 1), spoke_col)
+		1:
+			draw_rect(Rect2(center.x + 2, center.y - 1, 1, 1), spoke_col)
+			draw_rect(Rect2(center.x - 2, center.y + 1, 1, 1), spoke_col)
+		2:
+			draw_rect(Rect2(center.x - 2, center.y, 1, 1), spoke_col)
+			draw_rect(Rect2(center.x + 2, center.y, 1, 1), spoke_col)
+		3:
+			draw_rect(Rect2(center.x - 2, center.y - 1, 1, 1), spoke_col)
+			draw_rect(Rect2(center.x + 2, center.y + 1, 1, 1), spoke_col)
 
 
 func _draw_playhead_arrow(cx: int, top_y: int) -> void:

@@ -2,6 +2,7 @@ extends Control
 
 signal completed(success: bool, score: float)
 signal minigame_mistake()
+signal stage_cleared()
 
 const HEAT_RECT := Rect2i(6, 2, 258, 11)
 const PANEL_RECT := Rect2i(5, 15, 260, 221)
@@ -30,6 +31,14 @@ var _heat_elapsed: float = 0.0
 var _heat_limit: float = 0.0
 var _heat_burned: bool = false
 var _heat_blink_accum: float = 0.0
+var _feedback_flash_timer: float = 0.0
+var _feedback_flash_color: Color = Color("#78E8FF")
+
+
+func _process(delta: float) -> void:
+	if _feedback_flash_timer > 0.0:
+		_feedback_flash_timer = maxf(0.0, _feedback_flash_timer - delta)
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -230,6 +239,9 @@ func _on_minigame_prompt_changed(txt: String, col: Color) -> void:
 
 
 func _on_active_minigame_mistake() -> void:
+	_feedback_flash_color = Color("#FF3B4E")
+	_feedback_flash_timer = 0.16
+	queue_redraw()
 	minigame_mistake.emit()
 
 
@@ -245,6 +257,9 @@ func _on_minigame_completed(success: bool, score: float) -> void:
 	if _stage_index + 1 < _stage_queue.size():
 		_stage_index += 1
 		_clear_active_minigame(false)
+		_feedback_flash_color = Color("#78E8FF")
+		_feedback_flash_timer = 0.16
+		stage_cleared.emit()
 		AudioManager.haptic_light()
 		if not _launch_current_stage():
 			_reset_chain_state()
@@ -301,7 +316,8 @@ func _draw() -> void:
 
 	# Crisp drop shadow + metal repair module shell
 	draw_rect(Rect2(px + 2, py + 2, pw, ph), Color("#060910"))
-	draw_rect(Rect2(px, py, pw, ph), Color("#475263"))
+	var shell_border: Color = _feedback_flash_color if _feedback_flash_timer > 0.0 else Color("#475263")
+	draw_rect(Rect2(px, py, pw, ph), shell_border)
 	draw_rect(Rect2(px + 1, py + 1, pw - 2, ph - 2), Color("#181C24"))
 	draw_rect(Rect2(px + 2, py + 2, pw - 4, ph - 4), Color("#12161F"))
 

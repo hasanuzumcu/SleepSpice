@@ -6,6 +6,8 @@ const StreetHubOverlayScript := preload("res://scripts/street_hub_overlay.gd")
 const ShopOverlayScript := preload("res://scripts/shop_overlay.gd")
 const MuteToggleButtonScript := preload("res://scripts/mute_toggle_button.gd")
 const TokenFxOverlayScript := preload("res://scripts/token_fx_overlay.gd")
+const JuiceFxOverlayScript := preload("res://scripts/juice_fx_overlay.gd")
+const ScanlineOverlayScript := preload("res://scripts/scanline_overlay.gd")
 const MinigameRegistryScript := preload("res://scripts/minigames/minigame_registry.gd")
 
 const NIGHT_1_CASE_PATHS: Array[String] = [
@@ -60,10 +62,14 @@ var street_hub_overlay: Control = null
 var shop_overlay: Control = null
 var mute_toggle_button: Button = null
 var token_fx_overlay: Control = null
+var juice_fx_overlay: Control = null
+var scanline_overlay: Control = null
 
 var active_case: Dictionary = {}
 var current_case_idx: int = 0
 var _advance_tween: Tween = null
+var _safe_frame_base_pos: Vector2 = Vector2.ZERO
+var _screen_shake_tween: Tween = null
 var _case_seq_id: int = 0
 var _awaiting_exit_advance: bool = false
 var _post_handover_dlg_key: String = ""
@@ -84,6 +90,7 @@ func _ready() -> void:
 	lower_deck.connect("case_evaluated", _on_case_evaluated)
 	lower_deck.connect("rem_state_changed", _on_rem_state_changed)
 	lower_deck.connect("visitor_glitch_requested", _on_visitor_glitch_requested)
+	lower_deck.connect("juice_fx_requested", _on_juice_fx_requested)
 	upper_scene.connect("visitor_entered", _on_visitor_entered)
 	upper_scene.connect("visitor_exited", _on_visitor_exited)
 	upper_scene.connect("dialogue_choice_selected", _on_dialogue_choice_selected)
@@ -148,6 +155,25 @@ func _setup_overlays() -> void:
 	token_fx_overlay.z_index = 30
 	safe_frame.add_child(token_fx_overlay)
 
+	juice_fx_overlay = JuiceFxOverlayScript.new()
+	juice_fx_overlay.name = "JuiceFxOverlay"
+	juice_fx_overlay.position = Vector2.ZERO
+	juice_fx_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
+	juice_fx_overlay.z_index = 35
+	safe_frame.add_child(juice_fx_overlay)
+
+	scanline_overlay = ScanlineOverlayScript.new()
+	scanline_overlay.name = "ScanlineOverlay"
+	scanline_overlay.position = Vector2.ZERO
+	scanline_overlay.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
+	scanline_overlay.z_index = 40
+	safe_frame.add_child(scanline_overlay)
+
+
+func set_scanlines_enabled(enabled: bool) -> void:
+	if scanline_overlay != null:
+		scanline_overlay.call("set_scanlines_enabled", enabled)
+
 
 func _on_shift_started() -> void:
 	GameState.reset_full_campaign(true)
@@ -178,6 +204,8 @@ func _on_debug_skip_night2_requested() -> void:
 
 func _open_street_hub(open_drawer: bool = false) -> void:
 	_kill_advance_tween()
+	if juice_fx_overlay != null:
+		juice_fx_overlay.call("clear_fx")
 	_set_deck_interactive(false)
 	upper_scene.call("hide_visitor_immediate")
 	upper_scene.call("hide_dialogue")
@@ -379,8 +407,61 @@ func _center_safe_frame() -> void:
 	var vp_size := get_viewport_rect().size
 	var ox := floori((vp_size.x - float(BASE_WIDTH)) * 0.5)
 	var oy := floori((vp_size.y - float(BASE_HEIGHT)) * 0.5)
-	safe_frame.position = Vector2(ox, oy)
+	_safe_frame_base_pos = Vector2(ox, oy)
+	safe_frame.position = _safe_frame_base_pos
 	safe_frame.size = Vector2(BASE_WIDTH, BASE_HEIGHT)
+
+
+func trigger_micro_shake(duration: float = 0.18, amp_px: int = 2, with_red_vignette: bool = true) -> void:
+	if _screen_shake_tween != null and _screen_shake_tween.is_valid():
+		_screen_shake_tween.kill()
+	safe_frame.position = _safe_frame_base_pos
+
+	var clamped_dur: float = clampf(duration, 0.14, 0.22)
+	var amp: int = clampi(amp_px, 1, 2)
+	var offsets: Array[Vector2i] = [
+		Vector2i(-amp, amp),
+		Vector2i(amp, -1),
+		Vector2i(-amp, 0),
+		Vector2i(1, amp),
+		Vector2i(-1, -1),
+		Vector2i(1, 0)
+	]
+	var step_sec: float = clamped_dur / float(offsets.size())
+	_screen_shake_tween = create_tween()
+	for ofs in offsets:
+		var delta_vec: Vector2 = Vector2(ofs.x, ofs.y)
+		_screen_shake_tween.tween_callback(func() -> void:
+			safe_frame.position = _safe_frame_base_pos + delta_vec
+		)
+		_screen_shake_tween.tween_interval(step_sec)
+	_screen_shake_tween.tween_callback(func() -> void:
+		safe_frame.position = _safe_frame_base_pos
+	)
+
+	if with_red_vignette and juice_fx_overlay != null:
+		var vig_intensity: float = 0.42 if amp >= 2 else 0.30
+		juice_fx_overlay.call("trigger_red_vignette", clamped_dur + 0.04, vig_intensity)
+
+
+func _on_juice_fx_requested(fx_type: String, payload: Dictionary) -> void:
+	if fx_type == "sparks" and juice_fx_overlay != null:
+		var origin_var: Variant = payload.get("origin", Vector2(135, 340))
+		var origin: Vector2 = origin_var as Vector2 if origin_var is Vector2 else Vector2(135, 340)
+		var count: int = int(payload.get("count", 16))
+		juice_fx_overlay.call("spawn_sparks", origin, count)
+	elif fx_type == "action_flash" and juice_fx_overlay != null:
+		var rect_var: Variant = payload.get("rect", Rect2i(111, 352, 48, 46))
+		var rect: Rect2i = rect_var as Rect2i if rect_var is Rect2i else Rect2i(111, 352, 48, 46)
+		var col_var: Variant = payload.get("color", Color("#78E8FF"))
+		var col: Color = col_var as Color if col_var is Color else Color("#78E8FF")
+		var dur: float = float(payload.get("duration", 0.14))
+		juice_fx_overlay.call("trigger_action_flash", rect, col, dur)
+	elif fx_type == "shake_error":
+		var dur: float = float(payload.get("duration", 0.18))
+		var amp: int = int(payload.get("amp_px", 2))
+		var with_red: bool = bool(payload.get("red_vignette", true))
+		trigger_micro_shake(dur, amp, with_red)
 
 
 func _load_case_from_json(path: String, smooth_aura: bool = false) -> void:
@@ -442,6 +523,7 @@ func _on_visitor_entered() -> void:
 	if intro_choices.is_empty():
 		upper_scene.call("set_cassette_on_counter", true, true)
 		AudioManager.play_tape_tick()
+		_trigger_cassette_drop_flash()
 		_set_deck_interactive(true)
 
 
@@ -457,7 +539,13 @@ func _on_dialogue_choice_selected(_idx: int, choice_data: Dictionary) -> void:
 	upper_scene.call("set_dialogue", visitor_key, reply_key, reply_mood, [], false)
 	upper_scene.call("set_cassette_on_counter", true, true)
 	AudioManager.play_tape_tick()
+	_trigger_cassette_drop_flash()
 	_set_deck_interactive(true)
+
+
+func _trigger_cassette_drop_flash() -> void:
+	if juice_fx_overlay != null:
+		juice_fx_overlay.call("trigger_action_flash", Rect2i(37, 244, 110, 64), Color("#78E8FF"), 0.15)
 
 
 func _on_tape_frame_selected(idx: int) -> void:
@@ -515,6 +603,12 @@ func _on_case_evaluated(result: Dictionary) -> void:
 
 	if res_id == "WRONG_FRAME" or res_id == "OVERHEAT" or res_id == "UNTOUCHED":
 		upper_scene.call("trigger_subconscious_glitch", 0.65, 2)
+		if res_id == "WRONG_FRAME" or res_id == "OVERHEAT":
+			trigger_micro_shake(0.22, 2, true)
+	elif res_id == "PATCH" or res_id == "COPY_PATCH":
+		if juice_fx_overlay != null:
+			juice_fx_overlay.call("spawn_sparks", Vector2(135, 336), 20, 26.0, 10.0)
+			juice_fx_overlay.call("trigger_action_flash", Rect2i(37, 244, 110, 64), Color("#78E8FF"), 0.16)
 
 	GameState.record_case_result({
 		"case_id": String(active_case.get("case_id", "")),

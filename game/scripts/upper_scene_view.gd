@@ -10,31 +10,31 @@ const SleepTokenIconScript := preload("res://scripts/sleep_token_icon.gd")
 const BACKDROP_SPRITE_PATH := "res://assets/sprites/upper_scene_indexed.png"
 const AURA_TRANSITION_SEC := 1.5
 
-# Exact HEX palettes from docs/ART_BIBLE.md
+# High-contrast saturated Neon-Noir aura palettes (preserving HUD & bubble readability)
 const AURA_PALETTES := {
 	"midnight_blue": {
-		"dark": Color("#0B1020"),
-		"mid": Color("#1B2845"),
-		"light": Color("#3E5C76"),
-		"glow": Color("#E09F3E")
+		"dark": Color("#080D1C"),
+		"mid": Color("#182A52"),
+		"light": Color("#3B6791"),
+		"glow": Color("#FFB347")
 	},
 	"violet_haze": {
-		"dark": Color("#140C1C"),
-		"mid": Color("#301B3F"),
-		"light": Color("#6B3FA0"),
-		"glow": Color("#D4A5FF")
+		"dark": Color("#10081A"),
+		"mid": Color("#34184E"),
+		"light": Color("#7B42BA"),
+		"glow": Color("#E3B3FF")
 	},
 	"crimson_alert": {
-		"dark": Color("#1A090D"),
-		"mid": Color("#4A121C"),
-		"light": Color("#8F1D2C"),
-		"glow": Color("#FF4D4D")
+		"dark": Color("#16060A"),
+		"mid": Color("#52101E"),
+		"light": Color("#A81E34"),
+		"glow": Color("#FF5A63")
 	},
 	"amber_fog": {
-		"dark": Color("#1C150A"),
-		"mid": Color("#473314"),
-		"light": Color("#8C621F"),
-		"glow": Color("#F4C95D")
+		"dark": Color("#160F06"),
+		"mid": Color("#4F3512"),
+		"light": Color("#A66E1D"),
+		"glow": Color("#FFD666")
 	}
 }
 
@@ -74,6 +74,7 @@ var top_trust_label: Label = null
 var rem_status_badge: Control = null
 var deep_dream_badge: Control = null
 var interior_detail_layer: Control = null
+var window_atmosphere_layer: Control = null
 var current_aura: String = "midnight_blue"
 var current_mood: String = "neutral"
 var _is_deep_dream_case: bool = false
@@ -91,6 +92,7 @@ var _current_clock: String = "01:15"
 var _displayed_credits: int = 0
 var _credit_hold_active: bool = false
 var _hud_pulse_timer: float = 0.0
+var _shader_pulse_time: float = 0.0
 
 
 class TrustHudIcon extends Control:
@@ -230,6 +232,7 @@ class InteriorNeonDetailLayer extends Control:
 	const COL_PINK_DIM := Color("#A8388B")
 	const COL_AMBER := Color("#FFB347")
 	const COL_AMBER_BRIGHT := Color("#FFE099")
+	const COL_CORE_WHITE := Color("#F2FAFF")
 	const COL_LAVENDER := Color("#C9A0FF")
 	const COL_TURQ := Color("#4CE0D2")
 	const COL_PALE_PINK := Color("#FF9CEE")
@@ -241,6 +244,8 @@ class InteriorNeonDetailLayer extends Control:
 
 	var _step: int = 0
 	var _anim_accum: float = 0.0
+	var _pulse_time: float = 0.0
+	var _redraw_accum: float = 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -251,14 +256,39 @@ class InteriorNeonDetailLayer extends Control:
 	func _process(delta: float) -> void:
 		if not visible:
 			return
+		_pulse_time += delta
 		_anim_accum += delta
-		if _anim_accum >= 0.32:
-			_anim_accum = fmod(_anim_accum, 0.32)
-			_step = (_step + 1) % 8
+		var dirty: bool = false
+		if _anim_accum >= 0.30:
+			_anim_accum = fmod(_anim_accum, 0.30)
+			_step = (_step + 1) % 16
+			dirty = true
+		_redraw_accum += delta
+		if _redraw_accum >= 0.08:
+			_redraw_accum = fmod(_redraw_accum, 0.08)
+			dirty = true
+		if dirty:
 			queue_redraw()
+
+	func _get_neon_pulse() -> float:
+		var base_wave: float = 0.86 + 0.14 * sin(_pulse_time * 3.2)
+		# Crisp occasional neon tube micro-flicker
+		var flicker_slot: int = int(floor(_pulse_time * 12.0)) % 47
+		if flicker_slot == 0 or flicker_slot == 2:
+			return base_wave * 0.62
+		return base_wave
+
+	func _draw_halo_rect(r: Rect2i, col: Color, outer_alpha: float, mid_alpha: float) -> void:
+		var x: int = r.position.x
+		var y: int = r.position.y
+		var w: int = r.size.x
+		var h: int = r.size.y
+		draw_rect(Rect2(x - 2, y - 2, w + 4, h + 4), Color(col.r, col.g, col.b, outer_alpha))
+		draw_rect(Rect2(x - 1, y - 1, w + 2, h + 2), Color(col.r, col.g, col.b, mid_alpha))
 
 	func _draw() -> void:
 		_draw_distant_city_lights()
+		_draw_base_desk_lamp_glow()
 		if GameState.has_street_upgrade("warm_awning"):
 			_draw_warm_awning_and_shelf()
 		if GameState.has_street_upgrade("neon_sign"):
@@ -267,6 +297,7 @@ class InteriorNeonDetailLayer extends Control:
 			_draw_cabinet_rem_receiver()
 
 	func _draw_distant_city_lights() -> void:
+		var pulse: float = 0.84 + 0.16 * sin(_pulse_time * 2.4)
 		# Distant skyline pixel lights visible through window glass (x: 56..213, y: 15..128)
 		var skyline_lights: Array[Array] = [
 			[128, 82, 2, 3, COL_AMBER],
@@ -278,27 +309,44 @@ class InteriorNeonDetailLayer extends Control:
 			[131, 98, 2, 2, COL_PALE_PINK],
 			[146, 98, 2, 2, COL_AMBER]
 		]
-		for item_var in skyline_lights:
-			var item: Array = item_var as Array
+		for idx in range(skyline_lights.size()):
+			var item: Array = skyline_lights[idx] as Array
 			var lx: int = int(item[0])
 			var ly: int = int(item[1])
 			var lw: int = int(item[2])
 			var lh: int = int(item[3])
 			var lcol: Color = item[4] as Color
+			var shimmer: float = 0.85 if ((_step + idx) % 6 == 0) else 1.0
+			draw_rect(Rect2(lx - 1, ly - 1, lw + 2, lh + 2), Color(lcol.r, lcol.g, lcol.b, 0.24 * shimmer))
 			draw_rect(Rect2(lx, ly, lw, lh), lcol)
+			if lw >= 2 and lh >= 3 and shimmer > 0.9:
+				draw_rect(Rect2(lx, ly, 1, 1), COL_CORE_WHITE)
 
-		# Center antenna relay beacon (114, 59)
-		var beacon_col: Color = COL_PINK if (_step % 2 == 0) else Color("#4D1A47")
-		draw_rect(Rect2(114, 59, 1, 2), beacon_col)
+		# Center antenna relay beacon (114, 59) with stepped halo
+		var beacon_on: bool = (_step % 4 < 2)
+		if beacon_on:
+			draw_rect(Rect2(112, 57, 5, 6), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.22 * pulse))
+			draw_rect(Rect2(113, 58, 3, 4), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.42 * pulse))
+			draw_rect(Rect2(114, 59, 1, 2), COL_PINK)
+			draw_rect(Rect2(114, 59, 1, 1), COL_CORE_WHITE)
+		else:
+			draw_rect(Rect2(114, 59, 1, 2), Color("#4D1A47"))
 
-		# Alley streetlamp warm bulb & wet pavement reflections
+		# Alley streetlamp warm bulb with multi-layer stepped halo & wet pavement reflections
+		draw_rect(Rect2(136, 91, 11, 9), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.14 * pulse))
+		draw_rect(Rect2(138, 92, 7, 7), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.28 * pulse))
 		draw_rect(Rect2(140, 94, 3, 2), COL_AMBER_BRIGHT)
+		draw_rect(Rect2(141, 94, 1, 1), COL_CORE_WHITE)
 		draw_rect(Rect2(140, 96, 3, 1), COL_AMBER)
+		# Wet street reflection pool
+		draw_rect(Rect2(138, 116, 7, 9), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.16 * pulse))
 		draw_rect(Rect2(140, 117, 3, 1), COL_AMBER)
 		draw_rect(Rect2(140, 120, 3, 1), COL_AMBER_BRIGHT)
 		draw_rect(Rect2(140, 124, 2, 1), COL_AMBER)
-		draw_rect(Rect2(129, 118, 4, 1), COL_CYAN_DIM)
-		draw_rect(Rect2(150, 123, 5, 1), COL_PINK_DIM)
+		draw_rect(Rect2(128, 117, 6, 3), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.18 * pulse))
+		draw_rect(Rect2(129, 118, 4, 1), COL_CYAN)
+		draw_rect(Rect2(149, 122, 7, 3), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.18 * pulse))
+		draw_rect(Rect2(150, 123, 5, 1), COL_PINK)
 
 		# Multi-colored flickering dream windows on flanking apartment blocks
 		var dream_windows: Array[Array] = [
@@ -323,7 +371,8 @@ class InteriorNeonDetailLayer extends Control:
 			var wcol: Color = winfo[4] as Color
 			var has_mullion: bool = bool(winfo[5])
 			var phase: int = (_step + idx * 3) % 8
-			var alpha_val: float = 0.42 if phase == 0 else (0.78 if phase == 4 else 0.60)
+			var alpha_val: float = 0.45 if phase == 0 else (0.85 if phase == 4 else 0.64)
+			draw_rect(Rect2(wx - 1, wy - 1, ww + 2, wh + 2), Color(wcol.r, wcol.g, wcol.b, alpha_val * 0.22))
 			var tint: Color = Color(wcol.r, wcol.g, wcol.b, alpha_val)
 			draw_rect(Rect2(wx, wy, ww, wh), tint)
 			if has_mullion:
@@ -332,71 +381,108 @@ class InteriorNeonDetailLayer extends Control:
 				if ww == 5:
 					draw_rect(Rect2(wx, wy + 2, ww, 1), Color(0.10, 0.13, 0.22, 0.65))
 
+	func _draw_base_desk_lamp_glow() -> void:
+		# Subtle warm showcase / desk lamp stepped halo on left counter lamp (always active)
+		var warm_pulse: float = 0.85 + 0.15 * sin(_pulse_time * 2.1)
+		draw_rect(Rect2(20, 132, 31, 14), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.10 * warm_pulse))
+		draw_rect(Rect2(24, 133, 23, 9), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.18 * warm_pulse))
+		draw_rect(Rect2(29, 134, 13, 4), Color(COL_AMBER_BRIGHT.r, COL_AMBER_BRIGHT.g, COL_AMBER_BRIGHT.b, 0.34 * warm_pulse))
+
 	func _draw_neon_window_sign() -> void:
+		var npulse: float = _get_neon_pulse()
+		# Outer stepped pixel neon halo behind sign (cyan left, pink right)
+		draw_rect(Rect2(55, 97, 25, 29), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.13 * npulse))
+		draw_rect(Rect2(80, 97, 25, 29), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.13 * npulse))
+		draw_rect(Rect2(57, 99, 23, 25), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.22 * npulse))
+		draw_rect(Rect2(80, 99, 23, 25), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.22 * npulse))
+
 		# Lower-left window neon sign (x: 60..100, y: 101..122), clear of visitor & bubble
 		draw_rect(Rect2(65, 94, 1, 7), COL_STEEL)
 		draw_rect(Rect2(94, 94, 1, 7), COL_STEEL)
 		draw_rect(Rect2(59, 100, 42, 23), COL_OUTLINE)
 		draw_rect(Rect2(60, 101, 40, 21), COL_METAL)
 
-		var pulse: bool = (_step % 2 == 0)
-		var rim_top: Color = COL_CYAN if pulse else COL_CYAN_DIM
-		var rim_bot: Color = COL_PINK if pulse else COL_PINK_DIM
+		var bright_tick: bool = (npulse > 0.78)
+		var rim_top: Color = COL_CYAN if bright_tick else COL_CYAN_DIM
+		var rim_bot: Color = COL_PINK if bright_tick else COL_PINK_DIM
 
-		# Stepped neon border (cyan top/left, pink bottom/right)
+		# Stepped neon border (cyan top/left, pink bottom/right) + inner core highlights
 		draw_rect(Rect2(61, 102, 24, 1), rim_top)
 		draw_rect(Rect2(85, 102, 14, 1), rim_bot)
 		draw_rect(Rect2(61, 102, 1, 12), rim_top)
 		draw_rect(Rect2(61, 114, 1, 7), rim_bot)
 		draw_rect(Rect2(98, 102, 1, 19), rim_bot)
 		draw_rect(Rect2(61, 120, 38, 1), rim_bot)
+		if bright_tick:
+			draw_rect(Rect2(63, 102, 8, 1), COL_CORE_WHITE)
+			draw_rect(Rect2(89, 120, 8, 1), COL_CORE_WHITE)
 
-		# Pixel dream-crescent (left) + twin reel icon (right)
+		# Pixel dream-crescent (left) + stepped inner glow + bright core
+		draw_rect(Rect2(63, 105, 8, 11), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.18 * npulse))
 		draw_rect(Rect2(66, 106, 4, 1), COL_CYAN)
 		draw_rect(Rect2(65, 107, 2, 1), COL_CYAN)
 		draw_rect(Rect2(64, 108, 2, 5), COL_CYAN)
 		draw_rect(Rect2(65, 113, 2, 1), COL_CYAN)
 		draw_rect(Rect2(66, 114, 4, 1), COL_CYAN)
+		if bright_tick:
+			draw_rect(Rect2(64, 109, 1, 3), COL_CORE_WHITE)
 		draw_rect(Rect2(68, 109, 1, 2), COL_AMBER_BRIGHT)
 
 		# Neon mini-cassette bars inside sign
 		draw_rect(Rect2(74, 107, 19, 8), COL_OUTLINE)
 		draw_rect(Rect2(75, 108, 17, 6), Color("#111726"))
+		draw_rect(Rect2(76, 108, 6, 6), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.24 * npulse))
+		draw_rect(Rect2(85, 108, 6, 6), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.24 * npulse))
 		draw_rect(Rect2(77, 109, 4, 4), COL_PINK)
 		draw_rect(Rect2(78, 110, 2, 2), COL_OUTLINE)
 		draw_rect(Rect2(86, 109, 4, 4), COL_CYAN)
 		draw_rect(Rect2(87, 110, 2, 2), COL_OUTLINE)
+		if bright_tick:
+			draw_rect(Rect2(77, 109, 1, 1), COL_CORE_WHITE)
+			draw_rect(Rect2(86, 109, 1, 1), COL_CORE_WHITE)
 		draw_rect(Rect2(82, 111, 3, 1), COL_AMBER_BRIGHT)
 
-		# Sill & left jamb colored neon reflection
-		draw_rect(Rect2(58, 130, 22, 1), COL_CYAN)
-		draw_rect(Rect2(80, 130, 22, 1), COL_PINK)
-		draw_rect(Rect2(55, 101, 1, 12), COL_CYAN_DIM)
-		draw_rect(Rect2(55, 113, 1, 10), COL_PINK_DIM)
+		# Sill & left jamb colored neon reflection with layered spill
+		draw_rect(Rect2(57, 129, 23, 4), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.18 * npulse))
+		draw_rect(Rect2(80, 129, 23, 4), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.18 * npulse))
+		draw_rect(Rect2(58, 130, 22, 1), rim_top)
+		draw_rect(Rect2(80, 130, 22, 1), rim_bot)
+		draw_rect(Rect2(55, 101, 1, 12), rim_top)
+		draw_rect(Rect2(55, 113, 1, 10), rim_bot)
 
 	func _draw_warm_awning_and_shelf() -> void:
+		var warm_pulse: float = 0.86 + 0.14 * sin(_pulse_time * 2.2)
 		# Exterior striped awning valance visible along top of window (x: 56..213, y: 15..21)
 		for ax in range(56, 214, 8):
 			var seg_w: int = mini(8, 214 - ax)
 			var stripe_col: Color = COL_CRIMSON if (((ax - 56) / 8) % 2 == 0) else COL_AMBER
 			draw_rect(Rect2(ax, 15, seg_w, 5), stripe_col)
 			draw_rect(Rect2(ax, 20, seg_w, 1), COL_AMBER_BRIGHT if stripe_col == COL_AMBER else Color("#5E111B"))
+		# Warm valance underside glow
+		draw_rect(Rect2(56, 21, 158, 2), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.14 * warm_pulse))
 
-		# Warm brass & glowing amber accent on left desk lamp (x: 22..50, y: 115..136)
+		# Warm brass & glowing amber accent on left desk lamp (x: 22..50, y: 115..136) with stepped halo
+		draw_rect(Rect2(17, 129, 37, 19), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.12 * warm_pulse))
+		draw_rect(Rect2(22, 131, 27, 12), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.22 * warm_pulse))
 		draw_rect(Rect2(27, 115, 6, 3), COL_BRASS)
 		draw_rect(Rect2(23, 133, 27, 1), COL_BRASS)
 		draw_rect(Rect2(26, 134, 21, 2), COL_AMBER)
 		draw_rect(Rect2(32, 132, 7, 4), COL_AMBER_BRIGHT)
+		draw_rect(Rect2(34, 133, 3, 2), COL_CORE_WHITE)
 		draw_rect(Rect2(29, 136, 13, 1), COL_AMBER_BRIGHT)
 
 		# Right-wall illuminated 2-tier cassette display shelf (x: 225..265, y: 88..134)
+		draw_rect(Rect2(223, 86, 44, 50), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.10 * warm_pulse))
 		draw_rect(Rect2(225, 88, 40, 46), Color(0.04, 0.05, 0.09, 0.85))
 		draw_rect(Rect2(226, 89, 38, 44), Color("#15111B"))
 		draw_rect(Rect2(226, 89, 38, 1), COL_BRASS)
 		draw_rect(Rect2(226, 110, 38, 2), COL_BRASS)
 		draw_rect(Rect2(226, 131, 38, 2), COL_BRASS)
-		# Warm under-shelf LED glow strips
+		# Warm under-shelf LED glow strips + stepped halo spill
+		draw_rect(Rect2(227, 90, 36, 4), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.24 * warm_pulse))
 		draw_rect(Rect2(228, 90, 34, 1), COL_AMBER_BRIGHT)
+		draw_rect(Rect2(236, 90, 18, 1), COL_CORE_WHITE)
+		draw_rect(Rect2(227, 112, 36, 4), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.20 * warm_pulse))
 		draw_rect(Rect2(228, 112, 34, 1), COL_AMBER)
 
 		var spine_cols_top: Array[Color] = [COL_CYAN, COL_PINK, COL_AMBER, COL_LAVENDER, COL_TURQ, COL_PALE_PINK]
@@ -414,16 +500,143 @@ class InteriorNeonDetailLayer extends Control:
 			draw_rect(Rect2(sx + 1, 122, 3, 2), COL_OUTLINE)
 
 	func _draw_cabinet_rem_receiver() -> void:
+		var pulse: float = 0.80 + 0.20 * sin(_pulse_time * 3.8)
 		# Small REM receiver box sitting on top of left filing cabinet (x: 6..27, y: 45..54)
+		var tip_col: Color = COL_CYAN if (_step % 4 < 2) else COL_LAVENDER
+		draw_rect(Rect2(13, 37, 7, 5), Color(tip_col.r, tip_col.g, tip_col.b, 0.22 * pulse))
 		draw_rect(Rect2(16, 40, 1, 7), COL_STEEL)
-		draw_rect(Rect2(15, 39, 3, 1), COL_CYAN if (_step % 2 == 0) else COL_LAVENDER)
+		draw_rect(Rect2(15, 39, 3, 1), tip_col)
+		draw_rect(Rect2(16, 39, 1, 1), COL_CORE_WHITE)
 		draw_rect(Rect2(7, 47, 19, 7), COL_OUTLINE)
 		draw_rect(Rect2(8, 48, 17, 5), COL_METAL)
 		var led_a: Color = COL_CYAN if (_step % 4 < 2) else COL_CYAN_DIM
 		var led_b: Color = COL_LAVENDER if (_step % 4 >= 2) else COL_PINK_DIM
+		draw_rect(Rect2(9, 49, 4, 4), Color(led_a.r, led_a.g, led_a.b, 0.28))
+		draw_rect(Rect2(13, 49, 4, 4), Color(led_b.r, led_b.g, led_b.b, 0.28))
 		draw_rect(Rect2(10, 50, 2, 2), led_a)
 		draw_rect(Rect2(14, 50, 2, 2), led_b)
 		draw_rect(Rect2(19, 50, 4, 1), COL_STEEL)
+
+
+class WindowAtmosphereLayer extends Control:
+	const WINDOW_RECT := Rect2i(56, 15, 158, 114)
+	const DROP_COUNT := 24
+	const SWEEP_COLORS: Array[Color] = [
+		Color("#FFE099"),
+		Color("#78E8FF"),
+		Color("#FF7AD9")
+	]
+
+	var _drops: Array[Dictionary] = []
+	var _rng := RandomNumberGenerator.new()
+	var _sweep_cooldown: float = 4.5
+	var _sweep_active: bool = false
+	var _sweep_progress: float = 0.0
+	var _sweep_duration: float = 1.35
+	var _sweep_dir: int = 1
+	var _sweep_color: Color = Color("#FFE099")
+	var _redraw_accum: float = 0.0
+
+	func _ready() -> void:
+		_rng.randomize()
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		position = Vector2(WINDOW_RECT.position.x, WINDOW_RECT.position.y)
+		size = Vector2(WINDOW_RECT.size.x, WINDOW_RECT.size.y)
+		clip_contents = true
+		_init_drops()
+		_sweep_cooldown = _rng.randf_range(7.0, 11.0)
+
+	func _init_drops() -> void:
+		_drops.clear()
+		var w: int = WINDOW_RECT.size.x
+		var h: int = WINDOW_RECT.size.y
+		for i in range(DROP_COUNT):
+			var is_glass_trickle: bool = (i % 3 == 0)
+			_drops.append({
+				"x": float((i * 29 + 7) % maxi(1, w - 2)),
+				"y": float((i * 17 + 5) % maxi(1, h)),
+				"vy": _rng.randf_range(14.0, 26.0) if is_glass_trickle else _rng.randf_range(68.0, 108.0),
+				"vx": 0.0 if is_glass_trickle else -14.0,
+				"len": 2 if is_glass_trickle else 4,
+				"alpha": _rng.randf_range(0.24, 0.42) if is_glass_trickle else _rng.randf_range(0.18, 0.30),
+				"trickle": is_glass_trickle
+			})
+
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		var w: float = float(WINDOW_RECT.size.x)
+		var h: float = float(WINDOW_RECT.size.y)
+
+		for i in range(_drops.size()):
+			var d: Dictionary = _drops[i]
+			var nx: float = float(d["x"]) + float(d["vx"]) * delta
+			var ny: float = float(d["y"]) + float(d["vy"]) * delta
+			if ny >= h + 4.0:
+				ny = -float(int(d["len"]))
+				nx = _rng.randf_range(2.0, w - 2.0)
+			if nx < 0.0:
+				nx += w
+			d["x"] = nx
+			d["y"] = ny
+			_drops[i] = d
+
+		if _sweep_active:
+			_sweep_progress += delta / maxf(0.1, _sweep_duration)
+			if _sweep_progress >= 1.0:
+				_sweep_active = false
+				_sweep_progress = 0.0
+				_sweep_cooldown = _rng.randf_range(7.0, 11.0)
+		else:
+			_sweep_cooldown -= delta
+			if _sweep_cooldown <= 0.0:
+				_sweep_active = true
+				_sweep_progress = 0.0
+				_sweep_duration = _rng.randf_range(1.15, 1.55)
+				_sweep_dir = 1 if _rng.randi_range(0, 1) == 0 else -1
+				_sweep_color = SWEEP_COLORS[_rng.randi_range(0, SWEEP_COLORS.size() - 1)]
+
+		_redraw_accum += delta
+		if _redraw_accum >= 0.05:
+			_redraw_accum = fmod(_redraw_accum, 0.05)
+			queue_redraw()
+
+	func _draw() -> void:
+		var w: int = int(size.x)
+		var h: int = int(size.y)
+
+		# Soft passing car headlight / neon sweep across window glass (pixel-stepped diagonal bands)
+		if _sweep_active:
+			var t: float = clampf(_sweep_progress, 0.0, 1.0)
+			var fade: float = sin(t * PI)
+			var start_x: float = -34.0 if _sweep_dir > 0 else float(w + 34)
+			var end_x: float = float(w + 34) if _sweep_dir > 0 else -34.0
+			var head_x: float = lerpf(start_x, end_x, t)
+			var outer_col: Color = Color(_sweep_color.r, _sweep_color.g, _sweep_color.b, 0.11 * fade)
+			var core_col: Color = Color(_sweep_color.r, _sweep_color.g, _sweep_color.b, 0.21 * fade)
+			var strip_h: int = 8
+			for sy in range(0, h, strip_h):
+				var slant_px: int = int(float(sy) * 0.22) * _sweep_dir
+				var bx: int = roundi(head_x) - slant_px
+				draw_rect(Rect2(bx - 16, sy, 32, strip_h), outer_col)
+				draw_rect(Rect2(bx - 5, sy, 10, strip_h), core_col)
+
+		# Thin pixel raindrops & glass trickles
+		for i in range(_drops.size()):
+			var d: Dictionary = _drops[i]
+			var dx: int = roundi(float(d["x"]))
+			var dy: int = roundi(float(d["y"]))
+			var dlen: int = int(d["len"])
+			var a: float = float(d["alpha"])
+			var is_trickle: bool = bool(d["trickle"])
+			if is_trickle:
+				draw_rect(Rect2(dx, dy, 1, dlen), Color(0.75, 0.92, 1.0, a * 0.65))
+				draw_rect(Rect2(dx, dy + dlen, 1, 1), Color(0.92, 0.97, 1.0, a))
+			else:
+				var half_l: int = maxi(1, int(dlen / 2))
+				draw_rect(Rect2(dx, dy, 1, half_l), Color(0.55, 0.86, 1.0, a))
+				draw_rect(Rect2(dx - 1, dy + half_l, 1, half_l), Color(0.78, 0.94, 1.0, a * 0.85))
 
 
 func _ready() -> void:
@@ -453,6 +666,12 @@ func _process(delta: float) -> void:
 		_hud_pulse_timer = maxf(0.0, _hud_pulse_timer - delta)
 		if _hud_pulse_timer <= 0.0 and top_credit_label != null:
 			top_credit_label.add_theme_color_override("font_color", Color("#78E8FF"))
+
+	_shader_pulse_time += delta
+	var mat: ShaderMaterial = aura_backdrop.material as ShaderMaterial
+	if mat != null:
+		var pulse_val: float = 1.0 + 0.045 * sin(_shader_pulse_time * 1.9)
+		mat.set_shader_parameter("glow_pulse", pulse_val)
 
 
 func set_aura_debug_visible(enabled: bool) -> void:
@@ -550,6 +769,11 @@ func _setup_interior_detail_layer() -> void:
 	interior_detail_layer.name = "InteriorNeonDetailLayer"
 	shop_area.add_child(interior_detail_layer)
 	shop_area.move_child(interior_detail_layer, aura_backdrop.get_index() + 1)
+
+	window_atmosphere_layer = WindowAtmosphereLayer.new()
+	window_atmosphere_layer.name = "WindowAtmosphereLayer"
+	shop_area.add_child(window_atmosphere_layer)
+	shop_area.move_child(window_atmosphere_layer, interior_detail_layer.get_index() + 1)
 
 
 func _setup_rem_badge() -> void:

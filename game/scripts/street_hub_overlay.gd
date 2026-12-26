@@ -89,6 +89,8 @@ var _rain_streaks: Array[Vector2i] = []
 var _rain_accum: float = 0.0
 var _anim_accum: float = 0.0
 var _anim_step: int = 0
+var _neon_time: float = 0.0
+var _neon_redraw_accum: float = 0.0
 var _upgrade_flash_timer: float = 0.0
 var _upgrade_sparkles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -782,8 +784,22 @@ func _process(delta: float) -> void:
 		_anim_step = (_anim_step + 1) % 8
 		dirty = true
 
+	_neon_time += delta
+	_neon_redraw_accum += delta
+	if _neon_redraw_accum >= 0.08:
+		_neon_redraw_accum = fmod(_neon_redraw_accum, 0.08)
+		dirty = true
+
 	if dirty:
 		queue_redraw()
+
+
+func _get_street_neon_pulse() -> float:
+	var wave: float = 0.85 + 0.15 * sin(_neon_time * 3.1)
+	var flicker_slot: int = int(floor(_neon_time * 11.0)) % 53
+	if flicker_slot == 0 or flicker_slot == 2:
+		return wave * 0.64
+	return wave
 
 
 func _draw() -> void:
@@ -835,10 +851,17 @@ func _draw_wet_asphalt_and_puddles() -> void:
 
 
 func _draw_neon_puddle(x: int, y: int, w: int, h: int, edge_col: Color, mid_col: Color, core_col: Color, ripple_step: int) -> void:
+	var npulse: float = 0.82 + 0.18 * sin(_neon_time * 2.6 + float(x) * 0.07)
+	# Outer wet asphalt neon reflection sheen (pixel-stepped halo)
+	draw_rect(Rect2(x - 2, y + 1, w + 4, h - 2), Color(core_col.r, core_col.g, core_col.b, 0.13 * npulse))
+	draw_rect(Rect2(x + 2, y - 1, w - 4, h + 2), Color(core_col.r, core_col.g, core_col.b, 0.10 * npulse))
 	draw_rect(Rect2(x + 3, y, w - 6, h), edge_col)
 	draw_rect(Rect2(x, y + 2, w, h - 4), edge_col)
 	draw_rect(Rect2(x + 5, y + 2, w - 10, h - 4), mid_col)
 	draw_rect(Rect2(x + 9, y + 4, maxi(4, w - 18), maxi(2, h - 8)), core_col)
+	# Bright specular shimmer bar inside wet reflection
+	var shimmer_w: int = maxi(3, int((w - 22) / 2))
+	draw_rect(Rect2(x + 11 + ripple_step, y + 4, shimmer_w, 1), Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.45 * npulse))
 	# Crisp 1px raindrop ripple ring
 	var rx: int = x + int(w / 2) - 4 + ripple_step
 	var ry: int = y + int(h / 2) - 1
@@ -945,18 +968,24 @@ func _draw_sidewalks_and_streetlamps() -> void:
 
 
 func _draw_streetlamp(cx: int, cy: int) -> void:
-	# Stepped pixel octagonal halo on wet pavement/sidewalk
-	draw_rect(Rect2(cx - 12, cy - 8, 24, 16), Color(COL_AMBER_HAZE.r, COL_AMBER_HAZE.g, COL_AMBER_HAZE.b, 0.45))
-	draw_rect(Rect2(cx - 9, cy - 11, 18, 22), Color(COL_AMBER_HAZE.r, COL_AMBER_HAZE.g, COL_AMBER_HAZE.b, 0.45))
-	draw_rect(Rect2(cx - 7, cy - 6, 14, 12), Color(COL_AMBER_DARK.r, COL_AMBER_DARK.g, COL_AMBER_DARK.b, 0.55))
-	draw_rect(Rect2(cx - 4, cy - 4, 8, 8), Color(COL_AMBER_MID.r, COL_AMBER_MID.g, COL_AMBER_MID.b, 0.70))
+	var lamp_pulse: float = 0.88 + 0.12 * sin(_neon_time * 2.2 + float(cx + cy) * 0.03)
+	# Multi-layered stepped pixel octagonal halo on wet pavement/sidewalk (zero smooth gradients)
+	draw_rect(Rect2(cx - 16, cy - 10, 32, 20), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.11 * lamp_pulse))
+	draw_rect(Rect2(cx - 12, cy - 13, 24, 26), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.11 * lamp_pulse))
+	draw_rect(Rect2(cx - 12, cy - 8, 24, 16), Color(COL_AMBER_HAZE.r, COL_AMBER_HAZE.g, COL_AMBER_HAZE.b, 0.50 * lamp_pulse))
+	draw_rect(Rect2(cx - 9, cy - 11, 18, 22), Color(COL_AMBER_HAZE.r, COL_AMBER_HAZE.g, COL_AMBER_HAZE.b, 0.50 * lamp_pulse))
+	draw_rect(Rect2(cx - 7, cy - 6, 14, 12), Color(COL_AMBER_DARK.r, COL_AMBER_DARK.g, COL_AMBER_DARK.b, 0.62 * lamp_pulse))
+	draw_rect(Rect2(cx - 4, cy - 4, 8, 8), Color(COL_AMBER_MID.r, COL_AMBER_MID.g, COL_AMBER_MID.b, 0.78 * lamp_pulse))
 
-	# Lamp pole & warm amber bulb head
+	# Lamp pole & warm amber bulb head with multi-layer pixel halo + bright core
 	draw_rect(Rect2(cx - 1, cy - 14, 2, 16), COL_METAL_DARK)
 	draw_rect(Rect2(cx, cy - 13, 1, 14), COL_METAL_LIGHT)
+	draw_rect(Rect2(cx - 6, cy - 20, 12, 10), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.18 * lamp_pulse))
+	draw_rect(Rect2(cx - 4, cy - 18, 8, 6), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.34 * lamp_pulse))
 	draw_rect(Rect2(cx - 3, cy - 17, 6, 4), COL_AMBER_MID)
 	draw_rect(Rect2(cx - 2, cy - 16, 4, 3), COL_AMBER)
 	draw_rect(Rect2(cx - 1, cy - 15, 2, 2), COL_AMBER_BRIGHT)
+	draw_rect(Rect2(cx - 1, cy - 15, 1, 1), Color("#FFF7DC"))
 
 
 func _draw_sleepsplice_building() -> void:
@@ -1064,13 +1093,22 @@ func _draw_sleepsplice_building() -> void:
 		# Warm golden spill on sidewalk directly in front of storefront
 		draw_rect(Rect2(bx + 6, 181, bw - 12, 9), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.24))
 
-	# Upgrade 2: Glowing Cyan/Pink Neon Signboard
+	# Upgrade 2: Glowing Cyan/Pink Neon Signboard (multi-layer halo + bright inner core + flicker)
 	if has_neon:
 		var sw: int = 44 if tier == 1 else 54
 		var sx: int = cx - int(sw / 2)
 		var sy: int = roof_y + roof_h - 9
-		var pulse_a: Color = COL_CYAN if (_anim_step % 2 == 0) else COL_CYAN_MID
-		var pulse_b: Color = COL_PINK if (_anim_step % 2 == 0) else COL_PINK_MID
+		var npulse: float = _get_street_neon_pulse()
+		var bright_tick: bool = (npulse > 0.78)
+		var pulse_a: Color = COL_CYAN if bright_tick else COL_CYAN_MID
+		var pulse_b: Color = COL_PINK if bright_tick else COL_PINK_MID
+
+		# Multi-layer outer neon halo around signboard
+		draw_rect(Rect2(sx - 5, sy - 4, int(sw / 2) + 5, 20), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.14 * npulse))
+		draw_rect(Rect2(cx, sy - 4, int(sw / 2) + 5, 20), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.14 * npulse))
+		draw_rect(Rect2(sx - 3, sy - 2, int(sw / 2) + 3, 16), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.24 * npulse))
+		draw_rect(Rect2(cx, sy - 2, int(sw / 2) + 3, 16), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.24 * npulse))
+
 		draw_rect(Rect2(sx - 1, sy - 1, sw + 2, 14), COL_ASPHALT_0)
 		draw_rect(Rect2(sx, sy, sw, 12), COL_METAL_DARK)
 		draw_rect(Rect2(sx + 1, sy + 1, int(sw / 2), 1), pulse_a)
@@ -1078,16 +1116,26 @@ func _draw_sleepsplice_building() -> void:
 		draw_rect(Rect2(sx + 1, sy + 10, sw - 2, 1), pulse_b)
 		draw_rect(Rect2(sx + 1, sy + 1, 1, 10), pulse_a)
 		draw_rect(Rect2(sx + sw - 2, sy + 1, 1, 10), pulse_b)
-		# Neon crescent + twin tape reels inside signboard
+		if bright_tick:
+			draw_rect(Rect2(sx + 4, sy + 1, 8, 1), COL_WHITE)
+			draw_rect(Rect2(sx + sw - 12, sy + 10, 8, 1), COL_WHITE)
+		# Neon crescent + twin tape reels inside signboard with bright inner cores
 		draw_rect(Rect2(cx - 12, sy + 4, 4, 1), COL_CYAN)
 		draw_rect(Rect2(cx - 13, sy + 5, 2, 3), COL_CYAN)
 		draw_rect(Rect2(cx - 12, sy + 8, 4, 1), COL_CYAN)
+		if bright_tick:
+			draw_rect(Rect2(cx - 13, sy + 6, 1, 1), COL_WHITE)
 		draw_rect(Rect2(cx - 4, sy + 4, 14, 5), COL_ASPHALT_0)
 		draw_rect(Rect2(cx - 2, sy + 5, 3, 3), COL_PINK)
 		draw_rect(Rect2(cx + 5, sy + 5, 3, 3), COL_CYAN)
-		# Neon sidewalk glow reflection
-		draw_rect(Rect2(sx - 4, 181, int(sw / 2) + 4, 6), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.22))
-		draw_rect(Rect2(cx, 181, int(sw / 2) + 4, 6), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.22))
+		if bright_tick:
+			draw_rect(Rect2(cx - 1, sy + 6, 1, 1), COL_WHITE)
+			draw_rect(Rect2(cx + 6, sy + 6, 1, 1), COL_WHITE)
+		# Layered neon sidewalk glow reflection
+		draw_rect(Rect2(sx - 8, 180, int(sw / 2) + 8, 11), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.13 * npulse))
+		draw_rect(Rect2(cx, 180, int(sw / 2) + 8, 11), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.13 * npulse))
+		draw_rect(Rect2(sx - 4, 181, int(sw / 2) + 4, 6), Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.26 * npulse))
+		draw_rect(Rect2(cx, 181, int(sw / 2) + 4, 6), Color(COL_PINK.r, COL_PINK.g, COL_PINK.b, 0.26 * npulse))
 
 	# Upgrade 3: Rotating / Pulsing Rooftop REM Antenna
 	if has_rem_ant:
