@@ -1,4 +1,4 @@
-# SleepSplice (`somnium`)
+# SleepSplice
 
 A portrait **9:16 (270×480)** pixel-noir analog cassette repair game built with **Godot 4**.
 
